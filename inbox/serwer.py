@@ -54,6 +54,7 @@ class KonfigSerwera:
     nc_url: str = ""
     nc_user: str = ""
     nc_pass: str = ""
+    notatki_foldery: str = ""  # foldery po przecinku; pusta wartość = domyślne z ekrany.py
     pamiec_url: str = ""
     pamiec_token: str = ""
     ollama_url: str = ""

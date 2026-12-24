@@ -47,6 +47,12 @@ MAX_CACHE_NOTATEK = 512
 MAX_ROWNOLEGLOSC_NC = 6
 NC_TIMEOUT_S = 30.0
 MAX_PROB_NAZWY = 20
+DOMYSLNE_FOLDERY_NOTATEK = ("Skrzynka", "Pamiec", "Notatki-AI", "YTFactory/vault", "YTFactory/kanal-2")
+FOLDER_ZAPISU = "Skrzynka"
+ZABLOKOWANY_FOLDER = "sekrety"
+MAX_GLEBOKOSC_NOTATEK = 6
+MAX_KATALOGOW_NOTATEK = 300
+MAX_PLIKOW_NOTATEK = 2000
 
 _ZNAKI_KONTROLNE_RE = re.compile(r"[\x00-\x1f\x7f]+")
 _NIEBEZPIECZNY_XML_RE = re.compile(rb"<!(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
@@ -77,12 +83,17 @@ _NOTATKI_HTML_PATH = Path(__file__).with_name("notatki.html")
 
 @dataclass(frozen=True)
 class PozycjaNotatki:
-    nazwa: str
+    nazwa: str  # id = ścieżka względem korzenia WebDAV, np. "Pamiec/sub/a.md"
+    folder: str
     rozmiar: int
     etag: str
     zmodyfikowano: str
     ts: float
     za_duza: bool
+
+    @property
+    def tylko_odczyt(self) -> bool:
+        return not czy_zapisywalna(self.nazwa)
 
 
 def _url_dozwolony(url: str) -> bool:
@@ -172,28 +183,6 @@ def _parsuj_xml_bezpiecznie(xml_bajty: bytes) -> ET.Element:
     return parser.close()
 
 
-def _wyciagnij_nazwe_z_href(href: str, nc_user: str) -> str | None:
-    """Wyciąga bezpośrednią nazwę pliku z href WebDAV dla folderu Skrzynka."""
-    sciezka = unquote(urlsplit(href).path or "")
-    znacznik = "/remote.php/dav/files/"
-    idx = sciezka.find(znacznik)
-    if idx < 0:
-        return None
-    reszta = sciezka[idx + len(znacznik) :].lstrip("/")
-    czesci = reszta.split("/", 2)
-    if len(czesci) < 3:
-        return None
-    uzytkownik, katalog, nazwa = czesci[0], czesci[1], czesci[2]
-    if nc_user and uzytkownik.casefold() != nc_user.casefold():
-        return None
-    if katalog != "Skrzynka":
-        return None
-    nazwa = nazwa.rstrip("/")
-    if not nazwa or "/" in nazwa:
-        return None
-    return nazwa
-
-
 def _parsuj_date_http(wartosc: str) -> tuple[str, float]:
     tekst = (wartosc or "").strip()
     if not tekst:
@@ -208,25 +197,103 @@ def _parsuj_date_http(wartosc: str) -> tuple[str, float]:
         return "", 0.0
 
 
-def parsuj_propfind_notatki(xml_bajty: bytes, nc_user: str) -> list[PozycjaNotatki]:
-    """Bezpiecznie parsuje odpowiedź 207 Multi-Status z folderu Skrzynka (tylko pliki .md)."""
+def _segment_poprawny(segment: str) -> bool:
+    """Segment ścieżki WebDAV: niepusty, bez kropki na początku (., .., ukryte), ukośników, backslashy i znaków kontrolnych."""
+    if not segment or len(segment) > 255 or segment.startswith("."):
+        return False
+    if "/" in segment or "\\" in segment:
+        return False
+    return _ZNAKI_KONTROLNE_RE.search(segment) is None
+
+
+def przetworz_foldery_notatek(surowe: str) -> tuple[str, ...]:
+    """Lista folderów z NOTATKI_FOLDERY (pusta wartość = domyślne). Sekrety i błędne wpisy są pomijane."""
+    if surowe.strip():
+        kandydaci = [czesc.strip().strip("/") for czesc in surowe.split(",")]
+    else:
+        kandydaci = list(DOMYSLNE_FOLDERY_NOTATEK)
+    wynik: list[str] = []
+    for folder in kandydaci:
+        if not folder:
+            continue
+        segmenty = folder.split("/")
+        if not all(_segment_poprawny(s) for s in segmenty) or any(x.casefold() == ZABLOKOWANY_FOLDER for x in segmenty):
+            log.warning("Pomijam niedozwolony folder notatek: %r", folder)
+            continue
+        if folder not in wynik:
+            wynik.append(folder)
+    return tuple(wynik)
+
+
+def folder_notatki_dla_id(nazwa: str, foldery: tuple[str, ...]) -> str | None:
+    """Zwraca dozwolony folder, w którym leży notatka o id (ścieżka od korzenia WebDAV), albo None."""
+    if not isinstance(nazwa, str) or not nazwa or len(nazwa) > 1024:
+        return None
+    segmenty = nazwa.split("/")
+    if not all(_segment_poprawny(s) for s in segmenty):
+        return None
+    if any(s.casefold() == ZABLOKOWANY_FOLDER for s in segmenty):
+        return None
+    if waliduj_nazwe_notatki(segmenty[-1]) is None:
+        return None
+    pasujace = [f for f in foldery if nazwa.startswith(f + "/")]
+    return max(pasujace, key=len) if pasujace else None
+
+
+def czy_zapisywalna(nazwa: str) -> bool:
+    """Tworzyć i edytować można tylko pliki bezpośrednio w Skrzynce."""
+    prefiks = FOLDER_ZAPISU + "/"
+    return nazwa.startswith(prefiks) and "/" not in nazwa[len(prefiks):]
+
+
+def _id_z_href(href: str, nc_user: str) -> tuple[str, bool] | None:
+    """Wyciąga id (ścieżkę od korzenia użytkownika) i flagę katalogu z href WebDAV.
+
+    Dzieli ścieżkę PRZED odkodowaniem, więc zakodowany %2F nie staje się separatorem.
+    """
+    sciezka = urlsplit(href).path or ""
+    znacznik = "/remote.php/dav/files/"
+    idx = sciezka.find(znacznik)
+    if idx < 0:
+        return None
+    reszta = sciezka[idx + len(znacznik) :]
+    is_dir = reszta.endswith("/")
+    czesci = reszta.split("/")
+    if is_dir:
+        czesci = czesci[:-1]
+    if len(czesci) < 2:
+        return None
+    uzytkownik = unquote(czesci[0])
+    if nc_user and uzytkownik.casefold() != nc_user.casefold():
+        return None
+    segmenty = [unquote(c) for c in czesci[1:]]
+    if not all(_segment_poprawny(s) for s in segmenty):
+        return None
+    return "/".join(segmenty), is_dir
+
+
+def parsuj_propfind_katalogu(
+    xml_bajty: bytes, nc_user: str, katalog: str, foldery: tuple[str, ...]
+) -> tuple[list[PozycjaNotatki], list[str]]:
+    """Parsuje 207 Multi-Status dla jednego katalogu (Depth: 1).
+
+    Zwraca pliki .md leżące bezpośrednio w katalogu oraz jego podkatalogi (id od korzenia WebDAV).
+    """
     root = _parsuj_xml_bezpiecznie(xml_bajty)
-    wyniki: list[PozycjaNotatki] = []
+    pliki: list[PozycjaNotatki] = []
+    podkatalogi: list[str] = []
     widziane: set[str] = set()
+    prefiks = katalog + "/"
 
     for resp in root.findall("d:response", _NS_DAV):
         href_el = resp.find("d:href", _NS_DAV)
         if href_el is None or not href_el.text:
             continue
-        href = href_el.text.strip()
-        if href.endswith("/"):
+        wpis = _id_z_href(href_el.text.strip(), nc_user)
+        if wpis is None:
             continue
-
-        nazwa_raw = _wyciagnij_nazwe_z_href(href, nc_user)
-        if nazwa_raw is None:
-            continue
-        nazwa = waliduj_nazwe_notatki(nazwa_raw)
-        if nazwa is None or nazwa in widziane:
+        id_wpisu, is_dir = wpis
+        if not id_wpisu.startswith(prefiks) or "/" in id_wpisu[len(prefiks) :] or id_wpisu in widziane:
             continue
 
         prop = None
@@ -242,6 +309,14 @@ def parsuj_propfind_notatki(xml_bajty: bytes, nc_user: str) -> list[PozycjaNotat
 
         resourcetype = prop.find("d:resourcetype", _NS_DAV)
         if resourcetype is not None and resourcetype.find("d:collection", _NS_DAV) is not None:
+            is_dir = True
+        widziane.add(id_wpisu)
+        if is_dir:
+            podkatalogi.append(id_wpisu)
+            continue
+
+        folder = folder_notatki_dla_id(id_wpisu, foldery)
+        if folder is None:
             continue
 
         rozmiar_txt = (prop.findtext("d:getcontentlength", default="0", namespaces=_NS_DAV) or "0").strip()
@@ -254,10 +329,10 @@ def parsuj_propfind_notatki(xml_bajty: bytes, nc_user: str) -> list[PozycjaNotat
         lm_raw = prop.findtext("d:getlastmodified", default="", namespaces=_NS_DAV) or ""
         zmodyfikowano, ts = _parsuj_date_http(lm_raw)
 
-        widziane.add(nazwa)
-        wyniki.append(
+        pliki.append(
             PozycjaNotatki(
-                nazwa=nazwa,
+                nazwa=id_wpisu,
+                folder=folder,
                 rozmiar=rozmiar,
                 etag=etag,
                 zmodyfikowano=zmodyfikowano,
@@ -266,8 +341,7 @@ def parsuj_propfind_notatki(xml_bajty: bytes, nc_user: str) -> list[PozycjaNotat
             )
         )
 
-    wyniki.sort(key=lambda p: (p.ts, p.nazwa), reverse=True)
-    return wyniki
+    return pliki, podkatalogi
 
 
 def _utworz_fragment(tresc: str, szukane: str, promien: int = 70) -> str:
@@ -304,6 +378,7 @@ class Ekrany:
         self._teraz_fn = teraz_fn or (lambda: datetime.now(STREFA))
         # Cache treści do wyszukiwania: nazwa -> (etag, tresc)
         self._cache_notatek: OrderedDict[str, tuple[str, str]] = OrderedDict()
+        self._foldery = przetworz_foldery_notatek(getattr(cfg, "notatki_foldery", "") or "")
 
     def zarejestruj(self, app: web.Application) -> None:
         app.router.add_get("/zapytaj", self._zapytaj_html)
@@ -327,10 +402,17 @@ class Ekrany:
     def _ma_nc(self) -> bool:
         return bool((self.cfg.nc_url or "").strip() and (self.cfg.nc_user or "").strip())
 
-    def _nc_katalog_url(self) -> str:
+    def _nc_root_url(self) -> str:
         nc_url = self.cfg.nc_url.strip().rstrip("/")
         nc_user = self.cfg.nc_user.strip()
-        return f"{nc_url}/remote.php/dav/files/{quote(nc_user, safe='')}/Skrzynka"
+        return f"{nc_url}/remote.php/dav/files/{quote(nc_user, safe='')}"
+
+    def _nc_katalog_url(self) -> str:
+        return f"{self._nc_root_url()}/{quote(FOLDER_ZAPISU, safe='')}"
+
+    def _nc_url_sciezki(self, sciezka: str) -> str:
+        """URL zasobu o id względnym od korzenia WebDAV; każdy segment kodowany osobno."""
+        return f"{self._nc_root_url()}/" + "/".join(quote(s, safe="") for s in sciezka.split("/"))
 
     def _nc_auth(self) -> aiohttp.BasicAuth:
         return aiohttp.BasicAuth(self.cfg.nc_user.strip(), self.cfg.nc_pass or "")
@@ -653,7 +735,7 @@ class Ekrany:
         limit_bajtow: int = LIMIT_NOTATKI_BAJTOW,
     ) -> tuple[int, str, str, int]:
         """Pobiera plik z NC. Zwraca (status_http, tresc, etag, rozmiar). 413 gdy za duży."""
-        plik_url = f"{self._nc_katalog_url()}/{quote(nazwa, safe='')}"
+        plik_url = self._nc_url_sciezki(nazwa)
         sesja = self._pobierz_sesje()
         timeout = aiohttp.ClientTimeout(total=NC_TIMEOUT_S)
         async with sesja.get(plik_url, auth=self._nc_auth(), timeout=timeout) as resp:
@@ -685,8 +767,8 @@ class Ekrany:
                 tresc = buf.decode("utf-8", errors="replace")
             return 200, tresc, etag, len(buf)
 
-    async def _listuj_notatki_nc(self) -> tuple[int, list[PozycjaNotatki]]:
-        katalog_url = f"{self._nc_katalog_url()}/"
+    async def _propfind_katalogu(self, katalog: str) -> tuple[int, bytes]:
+        katalog_url = f"{self._nc_url_sciezki(katalog)}/"
         sesja = self._pobierz_sesje()
         timeout = aiohttp.ClientTimeout(total=NC_TIMEOUT_S)
         headers = {
@@ -702,20 +784,57 @@ class Ekrany:
             timeout=timeout,
         ) as resp:
             if resp.status == 404:
-                return 200, []
+                return 404, b""
             if resp.status in (502, 503, 504):
-                return 503, []
+                return 503, b""
             if resp.status not in (200, 207):
-                return 502, []
+                return 502, b""
 
             buf = bytearray()
             async for chunk in resp.content.iter_chunked(32 * 1024):
                 buf.extend(chunk)
                 if len(buf) > LIMIT_PROPFIND_XML_BAJTOW:
                     raise ValueError("Odpowiedź PROPFIND przekracza limit rozmiaru.")
+        return 200, bytes(buf)
 
-        pozycje = parsuj_propfind_notatki(bytes(buf), self.cfg.nc_user.strip())
-        return 200, pozycje
+    async def _przejdz_folder(self, folder: str) -> tuple[int, list[PozycjaNotatki]]:
+        """Przechodzi folder wszerz, PROPFIND Depth: 1 na katalog, z limitem głębokości i liczby plików."""
+        wynik: list[PozycjaNotatki] = []
+        kolejka: list[tuple[str, int]] = [(folder, 0)]
+        odwiedzone = 0
+        while kolejka:
+            katalog, glebokosc = kolejka.pop(0)
+            odwiedzone += 1
+            if odwiedzone > MAX_KATALOGOW_NOTATEK:
+                log.warning("Przekroczono limit katalogów notatek; lista może być niepełna.")
+                break
+            st, xml_bajty = await self._propfind_katalogu(katalog)
+            if st == 404:
+                # Brak katalogu to po prostu pusty folder (także podkatalog usunięty w międzyczasie).
+                continue
+            if st != 200:
+                return st, []
+            pliki, podkatalogi = parsuj_propfind_katalogu(
+                xml_bajty, self.cfg.nc_user.strip(), katalog, self._foldery
+            )
+            wynik.extend(pliki)
+            if len(wynik) > MAX_PLIKOW_NOTATEK:
+                log.warning("Przekroczono limit plików notatek; lista może być niepełna.")
+                break
+            if glebokosc < MAX_GLEBOKOSC_NOTATEK:
+                kolejka.extend((podkatalog, glebokosc + 1) for podkatalog in podkatalogi)
+        return 200, wynik
+
+    async def _listuj_notatki_nc(self, foldery: tuple[str, ...]) -> tuple[int, list[PozycjaNotatki]]:
+        wyniki: dict[str, PozycjaNotatki] = {}
+        for folder in foldery:
+            st, pozycje = await self._przejdz_folder(folder)
+            if st != 200:
+                return st, []
+            for p in pozycje:
+                wyniki.setdefault(p.nazwa, p)
+        lista = sorted(wyniki.values(), key=lambda p: (p.ts, p.nazwa), reverse=True)
+        return 200, lista
 
     async def _notatki_lista(self, request: web.Request) -> web.Response:
         if not self._autoryzacja_ok(request):
@@ -724,8 +843,16 @@ class Ekrany:
             return self._nc_niedostepny_resp("Nextcloud nie jest skonfigurowany.")
 
         q = (request.query.get("q") or "").strip()
+        folder_q = (request.query.get("folder") or "").strip()
+        if folder_q and folder_q not in self._foldery:
+            return web.json_response(
+                {"ok": False, "blad": "Nieznany folder notatek."},
+                status=400,
+                headers=_JSON_HEADERS,
+            )
+        foldery = (folder_q,) if folder_q else self._foldery
         try:
-            status, pozycje = await self._listuj_notatki_nc()
+            status, pozycje = await self._listuj_notatki_nc(foldery)
         except (aiohttp.ClientError, asyncio.TimeoutError, TimeoutError, OSError) as exc:
             log.warning("Błąd PROPFIND Nextcloud: %s", exc)
             return self._nc_niedostepny_resp()
@@ -746,19 +873,23 @@ class Ekrany:
                 headers=_JSON_HEADERS,
             )
 
-        # Usuń z cache nieistniejące już pliki.
-        aktualne_nazwy = {p.nazwa for p in pozycje}
-        for nieaktualna in [k for k in self._cache_notatek if k not in aktualne_nazwy]:
-            self._cache_notatek.pop(nieaktualna, None)
+        # Usuń z cache nieistniejące już pliki (tylko przy pełnej liście, nie przy filtrze folderu).
+        if foldery == self._foldery:
+            aktualne_nazwy = {p.nazwa for p in pozycje}
+            for nieaktualna in [k for k in self._cache_notatek if k not in aktualne_nazwy]:
+                self._cache_notatek.pop(nieaktualna, None)
 
         if not q:
             return web.json_response(
                 {
                     "ok": True,
                     "q": "",
+                    "foldery": list(self._foldery),
                     "notatki": [
                         {
                             "nazwa": p.nazwa,
+                            "folder": p.folder,
+                            "tylko_odczyt": p.tylko_odczyt,
                             "rozmiar": p.rozmiar,
                             "zmodyfikowano": p.zmodyfikowano,
                             "etag": p.etag,
@@ -774,10 +905,12 @@ class Ekrany:
         sem = asyncio.Semaphore(MAX_ROWNOLEGLOSC_NC)
 
         async def _sprawdz_pozycje(p: PozycjaNotatki) -> dict[str, Any] | None:
-            w_nazwie = szukane in p.nazwa.casefold()
+            w_nazwie = szukane in p.nazwa.rsplit("/", 1)[-1].casefold()
             if w_nazwie:
                 return {
                     "nazwa": p.nazwa,
+                    "folder": p.folder,
+                    "tylko_odczyt": p.tylko_odczyt,
                     "rozmiar": p.rozmiar,
                     "zmodyfikowano": p.zmodyfikowano,
                     "etag": p.etag,
@@ -802,6 +935,8 @@ class Ekrany:
             if szukane in tresc.casefold():
                 return {
                     "nazwa": p.nazwa,
+                    "folder": p.folder,
+                    "tylko_odczyt": p.tylko_odczyt,
                     "rozmiar": p.rozmiar,
                     "zmodyfikowano": p.zmodyfikowano,
                     "etag": p.etag,
@@ -818,7 +953,7 @@ class Ekrany:
 
         pasujace = [r for r in rezultaty if r is not None]
         return web.json_response(
-            {"ok": True, "q": q, "notatki": pasujace},
+            {"ok": True, "q": q, "foldery": list(self._foldery), "notatki": pasujace},
             headers=_JSON_HEADERS,
         )
 
@@ -826,8 +961,9 @@ class Ekrany:
         if not self._autoryzacja_ok(request):
             return web.json_response({"ok": False, "blad": "Brak uprawnień."}, status=403)
 
-        nazwa = waliduj_nazwe_notatki(request.match_info.get("nazwa", ""))
-        if nazwa is None:
+        nazwa = request.match_info.get("nazwa", "")
+        folder = folder_notatki_dla_id(nazwa, self._foldery)
+        if folder is None:
             return web.json_response(
                 {"ok": False, "blad": "Nieprawidłowa nazwa pliku notatki."},
                 status=400,
@@ -869,6 +1005,8 @@ class Ekrany:
             {
                 "ok": True,
                 "nazwa": nazwa,
+                "folder": folder,
+                "tylko_odczyt": not czy_zapisywalna(nazwa),
                 "tresc": tresc,
                 "etag": etag,
                 "rozmiar": rozmiar,
@@ -980,11 +1118,11 @@ class Ekrany:
                             headers=_JSON_HEADERS,
                         )
                     etag = _oczysc_etag(resp.headers.get("ETag"))
-                    self._cache_zapisz(kandydat, etag, zawartosc)
+                    self._cache_zapisz(f"{FOLDER_ZAPISU}/{kandydat}", etag, zawartosc)
                     return web.json_response(
                         {
                             "ok": True,
-                            "nazwa": kandydat,
+                            "nazwa": f"{FOLDER_ZAPISU}/{kandydat}",
                             "tresc": zawartosc,
                             "etag": etag,
                         },
@@ -1006,11 +1144,17 @@ class Ekrany:
         if blad_auth is not None:
             return blad_auth
 
-        nazwa = waliduj_nazwe_notatki(request.match_info.get("nazwa", ""))
-        if nazwa is None:
+        nazwa = request.match_info.get("nazwa", "")
+        if folder_notatki_dla_id(nazwa, self._foldery) is None:
             return web.json_response(
                 {"ok": False, "blad": "Nieprawidłowa nazwa pliku notatki."},
                 status=400,
+                headers=_JSON_HEADERS,
+            )
+        if not czy_zapisywalna(nazwa):
+            return web.json_response(
+                {"ok": False, "blad": "Ta notatka jest tylko do odczytu."},
+                status=403,
                 headers=_JSON_HEADERS,
             )
 
@@ -1057,7 +1201,7 @@ class Ekrany:
         if not self._ma_nc():
             return self._nc_niedostepny_resp("Nextcloud nie jest skonfigurowany.")
 
-        plik_url = f"{self._nc_katalog_url()}/{quote(nazwa, safe='')}"
+        plik_url = self._nc_url_sciezki(nazwa)
         sesja = self._pobierz_sesje()
         timeout = aiohttp.ClientTimeout(total=NC_TIMEOUT_S)
 

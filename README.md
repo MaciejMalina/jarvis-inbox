@@ -133,7 +133,7 @@ Adresy, hasła i klucze są tylko w `.env` (poza gitem). Wzór: `.env.example`.
 ## Zapytaj i Notatki (etap 3, moduł `inbox/ekrany.py`)
 
 - `/zapytaj` — czat z lokalnym modelem: tryb „Z notatek” (usługa `pamiec`) albo „Ogólne” (Ollama).
-- `/notatki` — lista, szukanie, podgląd, dodawanie i edycja plików `.md` z folderu `Skrzynka` na Nextcloudzie (bez usuwania;
+- `/notatki` — `.md` ze `Skrzynka`, `Pamiec`, `Notatki-AI` i `YTFactory` (`NOTATKI_FOLDERY`); dodawanie i edycja tylko w `Skrzynka` (bez usuwania;
   zapis chroniony etagiem). W apce zakładka otwiera się po odcisku palca lub PIN-ie.
 
 Gdy serwer śpi, obie strony proponują jego obudzenie. Blokada odciskiem to blokada ekranu w apce; dostępu do

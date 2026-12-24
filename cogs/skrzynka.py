@@ -711,6 +711,7 @@ async def setup(bot: commands.Bot) -> None:
     nc_url = os.environ.get("NC_URL", "")
     nc_user = os.environ.get("NC_USER", "")
     nc_pass = os.environ.get("NC_PASS", "")
+    notatki_foldery = os.environ.get("NOTATKI_FOLDERY", "")
     paperless_url = os.environ.get("PAPERLESS_URL", "")
     paperless_token = os.environ.get("PAPERLESS_TOKEN", "")
     radarr_url = os.environ.get("RADARR_URL", "")
@@ -763,6 +764,7 @@ async def setup(bot: commands.Bot) -> None:
         nc_url=nc_url,
         nc_user=nc_user,
         nc_pass=nc_pass,
+        notatki_foldery=notatki_foldery,
         pamiec_url=pamiec_url,
         pamiec_token=pamiec_token,
         ollama_url=ollama_url,

@@ -154,6 +154,24 @@
     min-height: 32px;
     cursor: pointer;
   }
+  .filtr-folder {
+    width: 100%;
+    min-height: 40px;
+    border: 1px solid var(--ramka);
+    border-radius: 12px;
+    background: var(--karta);
+    color: var(--tekst);
+    font: inherit;
+    font-size: 14px;
+    padding: 6px 10px;
+    margin-bottom: 12px;
+  }
+  .pozycja-podsciezka {
+    font-size: 12px;
+    color: var(--przyg);
+    word-break: break-word;
+    margin-top: 2px;
+  }
   .baner {
     border-radius: 12px;
     padding: 11px 12px;
@@ -352,6 +370,10 @@
       </div>
     </header>
 
+    <select id="pole-folder" class="filtr-folder" aria-label="Folder notatek">
+      <option value="">Wszystkie</option>
+    </select>
+
     <div class="szukaj-wiersz">
       <input id="pole-szukaj" class="szukaj-pole" type="search" placeholder="Szukaj po nazwie i treści…" aria-label="Szukaj notatek">
       <button id="btn-szukaj-wyczysc" class="szukaj-wyczysc" type="button" aria-label="Wyczyść wyszukiwanie" hidden>✕</button>
@@ -404,6 +426,7 @@
   const widokEdytor = el("widok-edytor");
   const listaKontener = el("lista-kontener");
   const poleSzukaj = el("pole-szukaj");
+  const poleFolder = el("pole-folder");
   const btnSzukajWyczysc = el("btn-szukaj-wyczysc");
 
   const banerSukces = el("baner-sukces");
@@ -445,6 +468,31 @@
     if (klasa) node.className = klasa;
     if (tekst !== undefined && tekst !== null) node.textContent = String(tekst);
     return node;
+  }
+
+  function sciezkaUrl(nazwa) {
+    return String(nazwa).split("/").map(encodeURIComponent).join("/");
+  }
+
+  function naIdNotatki(nazwa) {
+    const tekst = String(nazwa || "");
+    return tekst.indexOf("/") >= 0 ? tekst : "Skrzynka/" + tekst;
+  }
+
+  function wypelnijFoldery(foldery) {
+    if (!Array.isArray(foldery)) return;
+    const obecny = poleFolder.value;
+    poleFolder.replaceChildren();
+    const wszystkie = utworz("option", "", "Wszystkie");
+    wszystkie.value = "";
+    poleFolder.appendChild(wszystkie);
+    for (const f of foldery) {
+      if (typeof f !== "string") continue;
+      const opcja = utworz("option", "", f);
+      opcja.value = f;
+      poleFolder.appendChild(opcja);
+    }
+    poleFolder.value = foldery.indexOf(obecny) >= 0 ? obecny : "";
   }
 
   function formatujRozmiar(bajty) {
@@ -620,7 +668,7 @@
   function renderujListe(notatki, q) {
     listaKontener.replaceChildren();
     if (!Array.isArray(notatki) || notatki.length === 0) {
-      const tekst = q ? "Brak notatek pasujących do „" + q + "”." : "Brak notatek w folderze Skrzynka.";
+      const tekst = q ? "Brak notatek pasujących do „" + q + "”." : "Brak notatek w wybranych folderach.";
       listaKontener.appendChild(utworz("div", "pusto", tekst));
       return;
     }
@@ -629,7 +677,9 @@
       if (!n || typeof n !== "object" || !n.nazwa) continue;
       const btn = utworz("button", "pozycja");
       btn.type = "button";
-      btn.appendChild(utworz("div", "pozycja-tytul", n.nazwa));
+      const czesci = String(n.nazwa).split("/");
+      btn.appendChild(utworz("div", "pozycja-tytul", czesci[czesci.length - 1]));
+      btn.appendChild(utworz("div", "pozycja-podsciezka", czesci.slice(0, -1).join("/")));
 
       const meta = utworz("div", "pozycja-meta");
       const dataStr = formatujDate(n.zmodyfikowano);
@@ -664,7 +714,10 @@
     listaKontener.replaceChildren(utworz("div", "pusto", fraza ? "Szukam…" : "Wczytuję notatki…"));
 
     try {
-      const url = fraza ? "/notatki/api?q=" + encodeURIComponent(fraza) : "/notatki/api";
+      const parametry = [];
+      if (fraza) parametry.push("q=" + encodeURIComponent(fraza));
+      if (poleFolder.value) parametry.push("folder=" + encodeURIComponent(poleFolder.value));
+      const url = "/notatki/api" + (parametry.length ? "?" + parametry.join("&") : "");
       const resp = await fetch(url, { cache: "no-store" });
       if (nr !== licznikZapytanListy) return;
 
@@ -690,6 +743,7 @@
         return;
       }
 
+      wypelnijFoldery(body.foldery);
       renderujListe(body.notatki, fraza);
     } catch (_) {
       if (nr !== licznikZapytanListy) return;
@@ -711,7 +765,7 @@
     pokazWidok("podglad");
 
     try {
-      const resp = await fetch("/notatki/api/" + encodeURIComponent(nazwa), { cache: "no-store" });
+      const resp = await fetch("/notatki/api/" + sciezkaUrl(nazwa), { cache: "no-store" });
       let body = null;
       try {
         body = await resp.json();
@@ -734,12 +788,14 @@
         nazwa: body.nazwa || nazwa,
         tresc: String(body.tresc || ""),
         etag: String(body.etag || ""),
-        rozmiar: typeof body.rozmiar === "number" ? body.rozmiar : 0
+        rozmiar: typeof body.rozmiar === "number" ? body.rozmiar : 0,
+        tylkoOdczyt: body.tylko_odczyt === true
       };
       el("podglad-nazwa").textContent = biezacaNotatka.nazwa;
       el("podglad-meta").textContent = formatujRozmiar(biezacaNotatka.rozmiar);
       el("podglad-tresc").textContent = biezacaNotatka.tresc;
       el("btn-edytuj").disabled = false;
+      el("btn-edytuj").hidden = biezacaNotatka.tylkoOdczyt;
     } catch (_) {
       el("podglad-meta").textContent = "";
       pokazBlad("Brak połączenia z serwerem Skrzynki.", {
@@ -784,7 +840,7 @@
           body: JSON.stringify({ tytul: edytorTytul.value.trim(), tresc: tresc })
         });
       } else {
-        resp = await fetch("/notatki/api/" + encodeURIComponent(edytorNazwaPliku), {
+        resp = await fetch("/notatki/api/" + sciezkaUrl(edytorNazwaPliku), {
           method: "PUT",
           headers: {
             "Content-Type": "application/json",
@@ -909,6 +965,10 @@
     }
   });
 
+  poleFolder.addEventListener("change", function () {
+    pobierzListe();
+  });
+
   btnSzukajWyczysc.addEventListener("click", function () {
     poleSzukaj.value = "";
     btnSzukajWyczysc.hidden = true;
@@ -960,7 +1020,7 @@
     }
     if (szkic.tryb === "edycja" && szkic.nazwa) {
       otworzEdytorEdycja(
-        szkic.nazwa,
+        naIdNotatki(szkic.nazwa),
         szkic.tresc || "",
         szkic.etag || "",
         szkic.oryginalTresc !== undefined ? szkic.oryginalTresc : ""
