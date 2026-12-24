@@ -1,0 +1,956 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Jarvis</title>
+<style>
+  :root {
+    --tlo: #f4f6f9;
+    --karta: #ffffff;
+    --karta-druga: #f0f3f7;
+    --tekst: #161b22;
+    --przyg: #5c6673;
+    --ramka: #dde3ec;
+    --akcent: #1f6feb;
+    --akcent-tlo: #eaf2ff;
+    --ok: #1a8f4c;
+    --ok-tlo: #e7f6ed;
+    --uwaga: #b97500;
+    --uwaga-tlo: #fff5e0;
+    --zle: #c9332b;
+    --zle-tlo: #fdeceb;
+    --cien: 0 1px 3px rgba(15, 23, 42, 0.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --tlo: #0e1217;
+      --karta: #171d26;
+      --karta-druga: #1f2733;
+      --tekst: #eef2f7;
+      --przyg: #95a2b3;
+      --ramka: #293342;
+      --akcent: #58a6ff;
+      --akcent-tlo: #182940;
+      --ok: #3cd070;
+      --ok-tlo: #132c1e;
+      --uwaga: #e3a73b;
+      --uwaga-tlo: #2e2412;
+      --zle: #f1675f;
+      --zle-tlo: #321818;
+      --cien: 0 1px 4px rgba(0, 0, 0, 0.35);
+    }
+  }
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--tlo);
+    color: var(--tekst);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  body {
+    padding: 12px 14px 24px;
+    max-width: 560px;
+    margin: 0 auto;
+  }
+  .naglowek {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .naglowek h1 {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .naglowek-prawa {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .czas {
+    font-size: 13px;
+    color: var(--przyg);
+    font-variant-numeric: tabular-nums;
+  }
+  .przycisk-ikona {
+    appearance: none;
+    border: 1px solid var(--ramka);
+    background: var(--karta);
+    color: var(--tekst);
+    border-radius: 10px;
+    min-width: 38px;
+    min-height: 38px;
+    font-size: 17px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .przycisk-ikona:active {
+    opacity: 0.7;
+  }
+  .baner {
+    background: var(--zle-tlo);
+    color: var(--zle);
+    border: 1px solid var(--zle);
+    border-radius: 12px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .baner[hidden], .ukryte[hidden] {
+    display: none;
+  }
+  .karta {
+    background: var(--karta);
+    border: 1px solid var(--ramka);
+    border-radius: 14px;
+    padding: 14px;
+    margin-bottom: 12px;
+    box-shadow: var(--cien);
+  }
+  .karta-tytul {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0 0 10px;
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--przyg);
+  }
+  .licznik {
+    background: var(--karta-druga);
+    color: var(--tekst);
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .wiersz-stan {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .kropka {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    flex: 0 0 auto;
+    background: var(--przyg);
+  }
+  .kropka.ok { background: var(--ok); }
+  .kropka.uwaga { background: var(--uwaga); }
+  .kropka.zle { background: var(--zle); }
+  .kropka.miga {
+    animation: puls 1.3s ease-in-out infinite;
+  }
+  @keyframes puls {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+  .stan-glowny {
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .stan-szczegoly {
+    font-size: 13px;
+    color: var(--przyg);
+  }
+  .przyciski-serwer {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .przycisk {
+    appearance: none;
+    border: 1px solid var(--ramka);
+    background: var(--karta-druga);
+    color: var(--tekst);
+    border-radius: 10px;
+    min-height: 44px;
+    padding: 8px 6px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.15s ease;
+  }
+  .przycisk.glowny {
+    background: var(--akcent);
+    border-color: var(--akcent);
+    color: #ffffff;
+  }
+  .przycisk.ostroznie {
+    color: var(--zle);
+  }
+  .przycisk:disabled {
+    opacity: 0.42;
+    cursor: default;
+  }
+  .przycisk:active:not(:disabled) {
+    opacity: 0.72;
+  }
+  .komunikat-akcji {
+    margin-top: 10px;
+    font-size: 13px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: var(--akcent-tlo);
+    color: var(--akcent);
+  }
+  .komunikat-akcji.blad {
+    background: var(--zle-tlo);
+    color: var(--zle);
+  }
+  .siatka-kafelkow {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+    gap: 8px;
+  }
+  .kafel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    text-decoration: none;
+    color: var(--tekst);
+    background: var(--karta-druga);
+    border: 1px solid var(--ramka);
+    border-radius: 12px;
+    padding: 11px 8px;
+    min-height: 76px;
+    text-align: center;
+  }
+  .kafel:active {
+    opacity: 0.72;
+  }
+  .kafel-ikona {
+    font-size: 24px;
+    line-height: 1.1;
+  }
+  .kafel-nazwa {
+    font-size: 13px;
+    font-weight: 600;
+    word-break: break-word;
+  }
+  .metryki {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+  .metryka {
+    background: var(--karta-druga);
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+  .metryka-etykieta {
+    font-size: 12px;
+    color: var(--przyg);
+  }
+  .metryka-wartosc {
+    font-size: 20px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    margin-top: 2px;
+  }
+  .metryka-wartosc.ok { color: var(--ok); }
+  .metryka-wartosc.uwaga { color: var(--uwaga); }
+  .metryka-wartosc.zle { color: var(--zle); }
+  .metryka-pod {
+    font-size: 12px;
+    color: var(--przyg);
+    margin-top: 2px;
+  }
+  .pogoda-glowna {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .pogoda-ikona {
+    font-size: 38px;
+    line-height: 1;
+  }
+  .pogoda-temp {
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+  .pogoda-opis {
+    font-size: 14px;
+    color: var(--przyg);
+    margin-top: 2px;
+  }
+  .pogoda-szczegoly {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    margin-top: 10px;
+    font-size: 13px;
+    color: var(--przyg);
+  }
+  .lista {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .lista li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 0;
+    border-top: 1px solid var(--ramka);
+  }
+  .lista li:first-child {
+    border-top: none;
+    padding-top: 0;
+  }
+  .lista li:last-child {
+    padding-bottom: 0;
+  }
+  .element-tytul {
+    flex: 1 1 auto;
+    min-width: 0;
+    word-break: break-word;
+  }
+  .etykieta {
+    flex: 0 0 auto;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 999px;
+    padding: 2px 8px;
+    background: var(--karta-druga);
+    color: var(--przyg);
+    white-space: nowrap;
+  }
+  .etykieta.ok { background: var(--ok-tlo); color: var(--ok); }
+  .etykieta.uwaga { background: var(--uwaga-tlo); color: var(--uwaga); }
+  .etykieta.zle { background: var(--zle-tlo); color: var(--zle); }
+  .etykieta.akcent { background: var(--akcent-tlo); color: var(--akcent); }
+  .zadanie-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .pusto {
+    font-size: 14px;
+    color: var(--przyg);
+  }
+</style>
+</head>
+<body>
+  <header class="naglowek">
+    <h1>Jarvis</h1>
+    <div class="naglowek-prawa">
+      <span id="czas-odswiezenia" class="czas">Ładowanie…</span>
+      <button id="przycisk-odswiez" class="przycisk-ikona" type="button" aria-label="Odśwież">↻</button>
+    </div>
+  </header>
+
+  <div id="baner-panel" class="baner" hidden></div>
+
+  <section class="karta" aria-labelledby="tytul-serwer">
+    <h2 id="tytul-serwer" class="karta-tytul">Serwer</h2>
+    <div class="wiersz-stan">
+      <span id="serwer-kropka" class="kropka"></span>
+      <div>
+        <div id="serwer-stan" class="stan-glowny">Sprawdzam…</div>
+        <div id="serwer-szczegoly" class="stan-szczegoly"></div>
+      </div>
+    </div>
+    <div class="przyciski-serwer">
+      <button id="btn-wake" class="przycisk glowny" type="button">Obudź</button>
+      <button id="btn-sleep" class="przycisk" type="button">Uśpij</button>
+      <button id="btn-reboot" class="przycisk ostroznie" type="button">Restart</button>
+    </div>
+    <div id="serwer-komunikat" class="komunikat-akcji ukryte" hidden></div>
+  </section>
+
+  <section id="sekcja-kafelki" class="karta ukryte" aria-labelledby="tytul-kafelki" hidden>
+    <h2 id="tytul-kafelki" class="karta-tytul">Usługi</h2>
+    <div id="kafelki-siatka" class="siatka-kafelkow"></div>
+  </section>
+
+  <section class="karta" aria-labelledby="tytul-malinka">
+    <h2 id="tytul-malinka" class="karta-tytul">Malinka</h2>
+    <div id="malinka-tresc"></div>
+  </section>
+
+  <section class="karta" aria-labelledby="tytul-pogoda">
+    <h2 id="tytul-pogoda" class="karta-tytul">Pogoda</h2>
+    <div id="pogoda-tresc" class="pusto">Wczytuję…</div>
+  </section>
+
+  <section class="karta" aria-labelledby="tytul-kuma">
+    <h2 id="tytul-kuma" class="karta-tytul">
+      <span>Monitory (Uptime Kuma)</span>
+      <span id="kuma-licznik" class="licznik ukryte" hidden></span>
+    </h2>
+    <div id="kuma-tresc" class="pusto">Wczytuję…</div>
+  </section>
+
+  <section class="karta" aria-labelledby="tytul-todo">
+    <h2 id="tytul-todo" class="karta-tytul">
+      <span>Zadania</span>
+      <span id="todo-licznik" class="licznik ukryte" hidden></span>
+    </h2>
+    <div id="todo-tresc" class="pusto">Wczytuję…</div>
+  </section>
+
+<script>
+"use strict";
+(function () {
+  const INTERWAL_MS = 10000;
+  const DNI_KROTKO = ["nd", "pn", "wt", "śr", "cz", "pt", "sb"];
+  const WMO = {
+    0: ["☀️", "Bezchmurnie"],
+    1: ["🌤️", "Przeważnie pogodnie"],
+    2: ["⛅", "Częściowe zachmurzenie"],
+    3: ["☁️", "Pochmurno"],
+    45: ["🌫️", "Mgła"],
+    48: ["🌫️", "Mgła szronowa"],
+    51: ["🌦️", "Słaba mżawka"],
+    53: ["🌦️", "Mżawka"],
+    55: ["🌧️", "Gęsta mżawka"],
+    56: ["🌧️", "Marznąca mżawka"],
+    57: ["🌧️", "Marznąca mżawka"],
+    61: ["🌦️", "Słaby deszcz"],
+    63: ["🌧️", "Deszcz"],
+    65: ["🌧️", "Ulewa"],
+    66: ["🌧️", "Marznący deszcz"],
+    67: ["🌧️", "Marznący deszcz"],
+    71: ["🌨️", "Słaby śnieg"],
+    73: ["🌨️", "Śnieg"],
+    75: ["❄️", "Intensywny śnieg"],
+    77: ["🌨️", "Ziarna śniegu"],
+    80: ["🌦️", "Przelotny deszcz"],
+    81: ["🌧️", "Przelotne opady"],
+    82: ["⛈️", "Gwałtowne opady"],
+    85: ["🌨️", "Przelotny śnieg"],
+    86: ["❄️", "Śnieżyca"],
+    95: ["⛈️", "Burza"],
+    96: ["⛈️", "Burza z gradem"],
+    99: ["⛈️", "Burza z gradem"]
+  };
+
+  const el = (id) => document.getElementById(id);
+  const dwa = (n) => String(n).padStart(2, "0");
+  const godzMin = (ts) => {
+    const d = new Date(ts * 1000);
+    if (Number.isNaN(d.getTime())) return "";
+    return dwa(d.getHours()) + ":" + dwa(d.getMinutes());
+  };
+  const stopnie = (v) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v) + "°" : "–");
+
+  function utworz(tag, klasa, tekst) {
+    const node = document.createElement(tag);
+    if (klasa) node.className = klasa;
+    if (tekst !== undefined && tekst !== null) node.textContent = String(tekst);
+    return node;
+  }
+
+  function czyBezpiecznyUrl(url) {
+    if (typeof url !== "string") return false;
+    try {
+      const u = new URL(url);
+      return u.protocol === "http:" || u.protocol === "https:";
+    } catch (_) {
+      return false;
+    }
+  }
+
+  let akcjaWTrakcie = false;
+  let serwerUp = null;
+  let pobieranieWTrakcie = false;
+  let timerKomunikatu = 0;
+
+  function pokazKomunikatAkcji(tekst, czyBlad) {
+    const box = el("serwer-komunikat");
+    box.textContent = tekst;
+    box.className = "komunikat-akcji" + (czyBlad ? " blad" : "");
+    box.hidden = false;
+    clearTimeout(timerKomunikatu);
+    timerKomunikatu = setTimeout(function () {
+      box.hidden = true;
+    }, 6000);
+  }
+
+  function zaktualizujPrzyciskiSerwera() {
+    el("btn-wake").disabled = akcjaWTrakcie || serwerUp === true;
+    el("btn-sleep").disabled = akcjaWTrakcie || serwerUp === false;
+    el("btn-reboot").disabled = akcjaWTrakcie || serwerUp === false;
+  }
+
+  function renderujSerwer(zrodlo, panelOk) {
+    const kropka = el("serwer-kropka");
+    const stan = el("serwer-stan");
+    const szczegoly = el("serwer-szczegoly");
+    serwerUp = null;
+
+    if (!panelOk) {
+      kropka.className = "kropka zle";
+      stan.textContent = "Brak połączenia z panelem";
+      szczegoly.textContent = "";
+      zaktualizujPrzyciskiSerwera();
+      return;
+    }
+    if (!zrodlo || zrodlo.ok !== true || !zrodlo.data || typeof zrodlo.data !== "object") {
+      kropka.className = "kropka zle";
+      stan.textContent = "Błąd odczytu stanu";
+      szczegoly.textContent = zrodlo && zrodlo.error ? String(zrodlo.error) : "";
+      zaktualizujPrzyciskiSerwera();
+      return;
+    }
+
+    const d = zrodlo.data;
+    if (d.disabled) {
+      kropka.className = "kropka";
+      stan.textContent = "Nie skonfigurowano";
+      szczegoly.textContent = "Brak SERVER_IP w konfiguracji panelu.";
+      zaktualizujPrzyciskiSerwera();
+      return;
+    }
+
+    if (d.up === true) {
+      serwerUp = true;
+      kropka.className = d.n8n === false ? "kropka uwaga" : "kropka ok";
+      stan.textContent = "Włączony";
+      const czesci = [];
+      if (d.since) {
+        const gm = godzMin(d.since);
+        if (gm) czesci.push("od " + gm);
+      }
+      if (d.n8n === true) czesci.push("n8n OK");
+      else if (d.n8n === false) czesci.push("n8n nie odpowiada");
+      szczegoly.textContent = czesci.join(" · ");
+    } else if (d.waking_since) {
+      serwerUp = false;
+      kropka.className = "kropka uwaga miga";
+      stan.textContent = "Budzi się…";
+      const sek = Math.max(0, Math.round(Date.now() / 1000 - Number(d.waking_since)));
+      szczegoly.textContent = Number.isFinite(sek)
+        ? "od " + Math.floor(sek / 60) + ":" + dwa(sek % 60)
+        : "";
+    } else {
+      serwerUp = false;
+      kropka.className = "kropka";
+      stan.textContent = "Śpi";
+      szczegoly.textContent = d.since ? "od " + godzMin(d.since) : "";
+    }
+    zaktualizujPrzyciskiSerwera();
+  }
+
+  function renderujKafelki(kafelki) {
+    const sekcja = el("sekcja-kafelki");
+    const siatka = el("kafelki-siatka");
+    siatka.replaceChildren();
+
+    if (!Array.isArray(kafelki) || kafelki.length === 0) {
+      sekcja.hidden = true;
+      return;
+    }
+
+    let dodane = 0;
+    for (const k of kafelki) {
+      if (!k || typeof k !== "object") continue;
+      if (!k.nazwa || !czyBezpiecznyUrl(k.url)) continue;
+      const a = document.createElement("a");
+      a.className = "kafel";
+      a.href = k.url;
+      a.rel = "noopener noreferrer";
+      a.appendChild(utworz("span", "kafel-ikona", k.ikona || "🔗"));
+      a.appendChild(utworz("span", "kafel-nazwa", k.nazwa));
+      siatka.appendChild(a);
+      dodane++;
+    }
+    sekcja.hidden = dodane === 0;
+  }
+
+  function renderujMalinke(zrodlo, panelOk) {
+    const kont = el("malinka-tresc");
+    kont.replaceChildren();
+
+    if (!panelOk) {
+      kont.appendChild(utworz("div", "pusto", "Panel nie odpowiada."));
+      return;
+    }
+    if (!zrodlo || zrodlo.ok !== true || !zrodlo.data || typeof zrodlo.data !== "object") {
+      kont.appendChild(utworz("div", "pusto", "Brak danych z malinki."));
+      return;
+    }
+
+    const m = zrodlo.data;
+    const siatka = utworz("div", "metryki");
+
+    const tempBox = utworz("div", "metryka");
+    tempBox.appendChild(utworz("div", "metryka-etykieta", "Temperatura"));
+    const tempVal = typeof m.temp === "number" && Number.isFinite(m.temp) ? m.temp : null;
+    const tempKlasa = tempVal === null ? "" : tempVal > 75 ? " zle" : tempVal > 65 ? " uwaga" : " ok";
+    tempBox.appendChild(
+      utworz("div", "metryka-wartosc" + tempKlasa, tempVal !== null ? tempVal.toFixed(1) + "°C" : "–")
+    );
+    if (typeof m.load === "number" && Number.isFinite(m.load)) {
+      tempBox.appendChild(utworz("div", "metryka-pod", "load " + m.load.toFixed(2)));
+    }
+    siatka.appendChild(tempBox);
+
+    const ramBox = utworz("div", "metryka");
+    ramBox.appendChild(utworz("div", "metryka-etykieta", "Pamięć RAM"));
+    const ramPct = typeof m.mem_used_pct === "number" && Number.isFinite(m.mem_used_pct) ? m.mem_used_pct : null;
+    const ramKlasa = ramPct === null ? "" : ramPct >= 85 ? " zle" : ramPct >= 70 ? " uwaga" : " ok";
+    ramBox.appendChild(
+      utworz("div", "metryka-wartosc" + ramKlasa, ramPct !== null ? Math.round(ramPct) + "%" : "–")
+    );
+    const podRam = [];
+    if (typeof m.mem_total_gb === "number" && Number.isFinite(m.mem_total_gb)) {
+      podRam.push("z " + m.mem_total_gb.toFixed(1) + " GB");
+    }
+    if (typeof m.dysk_pct === "number" && Number.isFinite(m.dysk_pct)) {
+      podRam.push("dysk " + Math.round(m.dysk_pct) + "%");
+    }
+    if (podRam.length) {
+      ramBox.appendChild(utworz("div", "metryka-pod", podRam.join(" · ")));
+    }
+    siatka.appendChild(ramBox);
+
+    kont.appendChild(siatka);
+  }
+
+  function renderujPogode(zrodlo, panelOk) {
+    const kont = el("pogoda-tresc");
+    kont.replaceChildren();
+    kont.className = "";
+
+    if (!panelOk) {
+      kont.appendChild(utworz("div", "pusto", "Panel nie odpowiada."));
+      return;
+    }
+    if (!zrodlo || zrodlo.ok !== true || !zrodlo.data || typeof zrodlo.data !== "object") {
+      kont.appendChild(utworz("div", "pusto", "Pogoda niedostępna."));
+      return;
+    }
+
+    const w = zrodlo.data;
+    const info = WMO[w.code] || ["🌡️", ""];
+    const ikona = w.code === 0 && w.is_day === 0 ? "🌙" : info[0];
+    const opis = info[1];
+
+    const glowna = utworz("div", "pogoda-glowna");
+    glowna.appendChild(utworz("span", "pogoda-ikona", ikona));
+    const prawa = document.createElement("div");
+    prawa.appendChild(utworz("div", "pogoda-temp", stopnie(w.temp)));
+    const pod = [];
+    if (opis) pod.push(opis);
+    if (typeof w.feels === "number" && Number.isFinite(w.feels)) {
+      pod.push("odczuw. " + stopnie(w.feels));
+    }
+    if (pod.length) {
+      prawa.appendChild(utworz("div", "pogoda-opis", pod.join(" · ")));
+    }
+    glowna.appendChild(prawa);
+    kont.appendChild(glowna);
+
+    const detale = [];
+    const dzis = Array.isArray(w.days) && w.days.length ? w.days[0] : null;
+    if (dzis && (dzis.max != null || dzis.min != null)) {
+      detale.push("dziś " + stopnie(dzis.max) + " / " + stopnie(dzis.min));
+    }
+    if (dzis && typeof dzis.pp === "number" && dzis.pp > 0) {
+      detale.push("opady " + Math.round(dzis.pp) + "%");
+    }
+    if (typeof w.wind === "number" && Number.isFinite(w.wind)) {
+      detale.push("wiatr " + Math.round(w.wind) + " km/h");
+    }
+    if (detale.length) {
+      const wiersz = utworz("div", "pogoda-szczegoly");
+      for (const item of detale) {
+        wiersz.appendChild(utworz("span", "", item));
+      }
+      kont.appendChild(wiersz);
+    }
+  }
+
+  function renderujKume(zrodlo, panelOk) {
+    const kont = el("kuma-tresc");
+    const licznik = el("kuma-licznik");
+    kont.replaceChildren();
+    kont.className = "";
+
+    if (!panelOk) {
+      licznik.hidden = true;
+      kont.appendChild(utworz("div", "pusto", "Panel nie odpowiada."));
+      return;
+    }
+    if (!zrodlo || zrodlo.ok !== true || !zrodlo.data || typeof zrodlo.data !== "object") {
+      licznik.hidden = true;
+      kont.appendChild(utworz("div", "pusto", "Uptime Kuma nie odpowiada."));
+      return;
+    }
+
+    const k = zrodlo.data;
+    if (k.disabled) {
+      licznik.hidden = true;
+      kont.appendChild(utworz("div", "pusto", "Uptime Kuma nie skonfigurowana."));
+      return;
+    }
+
+    if (typeof k.up === "number" && typeof k.total === "number") {
+      licznik.textContent = k.up + "/" + k.total;
+      licznik.hidden = false;
+    } else {
+      licznik.hidden = true;
+    }
+
+    const problemy = [];
+    if (Array.isArray(k.down)) {
+      for (const nazwa of k.down) {
+        problemy.push({ nazwa: String(nazwa), stan: "down" });
+      }
+    }
+    if (Array.isArray(k.pending)) {
+      for (const nazwa of k.pending) {
+        problemy.push({ nazwa: String(nazwa), stan: "pending" });
+      }
+    }
+    if (problemy.length === 0 && Array.isArray(k.monitory)) {
+      for (const m of k.monitory) {
+        if (!m || typeof m !== "object") continue;
+        if (m.stan === "down" || m.stan === "pending") {
+          problemy.push({ nazwa: String(m.nazwa || "?"), stan: m.stan });
+        }
+      }
+    }
+
+    if (problemy.length === 0) {
+      const okWiersz = utworz("div", "wiersz-stan");
+      okWiersz.style.marginBottom = "0";
+      okWiersz.appendChild(utworz("span", "kropka ok"));
+      okWiersz.appendChild(utworz("span", "", "Wszystkie monitory działają."));
+      kont.appendChild(okWiersz);
+      return;
+    }
+
+    const ul = utworz("ul", "lista");
+    for (const p of problemy) {
+      const li = document.createElement("li");
+      li.appendChild(utworz("span", "element-tytul", p.nazwa));
+      const czyDown = p.stan === "down";
+      li.appendChild(
+        utworz("span", "etykieta " + (czyDown ? "zle" : "uwaga"), czyDown ? "Nie działa" : "Oczekuje")
+      );
+      ul.appendChild(li);
+    }
+    kont.appendChild(ul);
+  }
+
+  function formatujTermin(due) {
+    if (!due || typeof due !== "string") return null;
+    const czesci = due.split("T");
+    const dzien = czesci[0];
+    const godz = czesci[1] ? czesci[1].slice(0, 5) : "";
+    const d0 = new Date();
+    d0.setHours(0, 0, 0, 0);
+    const d = new Date(dzien + "T00:00");
+    if (Number.isNaN(d.getTime())) {
+      return { tekst: due, klasa: "" };
+    }
+    const roznica = Math.round((d - d0) / 86400000);
+    const koniec = new Date(godz ? dzien + "T" + godz : dzien + "T23:59");
+    let tekst;
+    if (roznica === 0) tekst = "dziś";
+    else if (roznica === 1) tekst = "jutro";
+    else if (roznica === -1) tekst = "wczoraj";
+    else if (roznica > 1 && roznica < 7) tekst = DNI_KROTKO[d.getDay()];
+    else tekst = dwa(d.getDate()) + "." + dwa(d.getMonth() + 1);
+    if (godz) tekst += " " + godz;
+    const klasa = koniec < new Date() ? "zle" : roznica === 0 ? "uwaga" : "";
+    return { tekst: tekst, klasa: klasa };
+  }
+
+  function renderujTodo(zrodlo, panelOk) {
+    const kont = el("todo-tresc");
+    const licznik = el("todo-licznik");
+    kont.replaceChildren();
+    kont.className = "";
+
+    if (!panelOk) {
+      licznik.hidden = true;
+      kont.appendChild(utworz("div", "pusto", "Panel nie odpowiada."));
+      return;
+    }
+    if (!zrodlo || zrodlo.ok !== true || !zrodlo.data || typeof zrodlo.data !== "object") {
+      licznik.hidden = true;
+      kont.appendChild(utworz("div", "pusto", "Lista zadań nie odpowiada."));
+      return;
+    }
+
+    const zadania = Array.isArray(zrodlo.data.tasks) ? zrodlo.data.tasks : [];
+    if (zadania.length === 0) {
+      licznik.textContent = "0";
+      licznik.hidden = false;
+      kont.appendChild(utworz("div", "pusto", "Brak otwartych zadań."));
+      return;
+    }
+
+    licznik.textContent = String(zadania.length);
+    licznik.hidden = false;
+
+    const ul = utworz("ul", "lista");
+    for (const z of zadania) {
+      if (!z || typeof z !== "object") continue;
+      const li = document.createElement("li");
+      li.appendChild(utworz("span", "element-tytul", z.title || "(bez tytułu)"));
+      const meta = utworz("span", "zadanie-meta");
+      if (z.lista) {
+        meta.appendChild(utworz("span", "etykieta akcent", z.lista));
+      }
+      const tm = formatujTermin(z.due);
+      if (tm) {
+        meta.appendChild(utworz("span", "etykieta" + (tm.klasa ? " " + tm.klasa : ""), tm.tekst));
+      }
+      if (meta.childNodes.length > 0) {
+        li.appendChild(meta);
+      }
+      ul.appendChild(li);
+    }
+    kont.appendChild(ul);
+  }
+
+  function ustawBaner(tekst) {
+    const baner = el("baner-panel");
+    if (!tekst) {
+      baner.hidden = true;
+      baner.textContent = "";
+      return;
+    }
+    baner.textContent = tekst;
+    baner.hidden = false;
+  }
+
+  async function pobierzStan() {
+    if (pobieranieWTrakcie) return;
+    pobieranieWTrakcie = true;
+    try {
+      const resp = await fetch("/start/stan", { cache: "no-store" });
+      if (!resp.ok) {
+        throw new Error("HTTP " + resp.status);
+      }
+      const wynik = await resp.json();
+      const panelOk = Boolean(wynik && wynik.panel_ok);
+      const dane = (wynik && wynik.dane && typeof wynik.dane === "object") ? wynik.dane : {};
+      const kafelki = wynik && Array.isArray(wynik.kafelki) ? wynik.kafelki : [];
+
+      renderujKafelki(kafelki);
+      renderujSerwer(dane.serwer, panelOk);
+      renderujMalinke(dane.malinka, panelOk);
+      renderujPogode(dane.pogoda, panelOk);
+      renderujKume(dane.kuma, panelOk);
+      renderujTodo(dane.todo, panelOk);
+
+      if (!panelOk) {
+        ustawBaner("Panel nie odpowiada — dane ze statusu są chwilowo niedostępne.");
+      } else {
+        ustawBaner("");
+      }
+
+      const teraz = new Date();
+      el("czas-odswiezenia").textContent = dwa(teraz.getHours()) + ":" + dwa(teraz.getMinutes());
+    } catch (_) {
+      ustawBaner("Nie można połączyć z serwerem Skrzynki — sprawdź połączenie i Tailscale.");
+    } finally {
+      pobieranieWTrakcie = false;
+    }
+  }
+
+  async function wykonajAkcjeSerwera(akcja, pytanie) {
+    if (akcjaWTrakcie) return;
+    if (pytanie && !window.confirm(pytanie)) {
+      return;
+    }
+    akcjaWTrakcie = true;
+    zaktualizujPrzyciskiSerwera();
+    pokazKomunikatAkcji("Wysyłam polecenie…", false);
+    try {
+      const resp = await fetch("/start/serwer/" + encodeURIComponent(akcja), {
+        method: "POST",
+        headers: { "X-Skrzynka": "1" }
+      });
+      let body = null;
+      try {
+        body = await resp.json();
+      } catch (_) {
+        body = null;
+      }
+      if (!resp.ok || !body || !body.ok) {
+        const blad = (body && (body.blad || body.error)) || ("Błąd HTTP " + resp.status);
+        pokazKomunikatAkcji("Nie udało się: " + blad, true);
+      } else {
+        const etykiety = {
+          wake: "Wysłano sygnał budzenia serwera.",
+          sleep: "Wysłano polecenie uśpienia serwera.",
+          reboot: "Wysłano polecenie restartu serwera."
+        };
+        pokazKomunikatAkcji(body.msg || etykiety[akcja] || "Wykonano.", false);
+        pobierzStan();
+        setTimeout(function () {
+          if (document.visibilityState === "visible") pobierzStan();
+        }, 2500);
+      }
+    } catch (_) {
+      pokazKomunikatAkcji("Brak połączenia z serwerem Skrzynki.", true);
+    } finally {
+      akcjaWTrakcie = false;
+      zaktualizujPrzyciskiSerwera();
+    }
+  }
+
+  el("btn-wake").addEventListener("click", function () {
+    wykonajAkcjeSerwera("wake", null);
+  });
+  el("btn-sleep").addEventListener("click", function () {
+    wykonajAkcjeSerwera("sleep", "Na pewno uśpić serwer?");
+  });
+  el("btn-reboot").addEventListener("click", function () {
+    wykonajAkcjeSerwera("reboot", "Na pewno zrestartować serwer?");
+  });
+  el("przycisk-odswiez").addEventListener("click", function () {
+    pobierzStan();
+  });
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") {
+      pobierzStan();
+    }
+  });
+
+  setInterval(function () {
+    if (document.visibilityState === "visible") {
+      pobierzStan();
+    }
+  }, INTERWAL_MS);
+
+  pobierzStan();
+})();
+</script>
+</body>
+</html>

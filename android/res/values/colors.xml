@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="tlo_okna">#F4F6F9</color>
+    <color name="tlo_paska">#FFFFFF</color>
+    <color name="ramka_paska">#DDE3EC</color>
+    <color name="zakladka_aktywna">#1F6FEB</color>
+    <color name="zakladka_nieaktywna">#5C6673</color>
+    <color name="tekst_glowny">#161B22</color>
+</resources>

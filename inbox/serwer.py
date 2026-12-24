@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hmac
 import inspect
+import json
 import logging
 import re
 import shutil
@@ -13,7 +14,9 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
+import aiohttp
 from aiohttp import web
 
 from .kolejka import Kolejka
@@ -29,6 +32,12 @@ AUDIO_ROZSZ = frozenset({".ogg", ".mp3", ".wav", ".m4a", ".webm", ".opus", ".fla
 _BEZPIECZNA_NAZWA_RE = re.compile(r"[^A-Za-z0-9._-]+")
 _ZNAKI_KONTROLNE_RE = re.compile(r"[\x00-\x1f\x7f]+")
 
+PANEL_TIMEOUT_S = 8.0
+PANEL_AKCJA_TIMEOUT_S = 15.0
+DOZWOLONE_POLA_DASH = ("serwer", "malinka", "pogoda", "kuma", "todo")
+AKCJE_SERWERA = frozenset({"wake", "sleep", "reboot"})
+_START_HTML_PATH = Path(__file__).with_name("start.html")
+
 
 @dataclass
 class KonfigSerwera:
@@ -36,9 +45,55 @@ class KonfigSerwera:
     port: int = 8088
     pliki_dir: Path = Path("data/pliki")
     apk_path: Path = Path("data/skrzynka.apk")
+    kafelki_path: Path = Path("data/kafelki.json")
+    panel_url: str = ""
+    panel_token: str = ""
     limit_bajtow: int = LIMIT_BAJTOW_DOMYSLNY
     limit_tekstu: int = LIMIT_TEKSTU_DOMYSLNY
     max_plikow: int = MAX_PLIKOW_DOMYSLNY
+
+
+def _url_dozwolony(url: str) -> bool:
+    """Akceptuje wyłącznie poprawne adresy http:// lub https:// z niepustym hostem."""
+    if not url or _ZNAKI_KONTROLNE_RE.search(url):
+        return False
+    parsed = urlsplit(url)
+    return parsed.scheme.lower() in ("http", "https") and bool(parsed.netloc)
+
+
+def wczytaj_kafelki(sciezka: Path) -> list[dict[str, str]]:
+    """Wczytuje i filtruje listę kafelków usług z pliku JSON; brak lub błąd pliku = pusta lista."""
+    try:
+        surowy = Path(sciezka).read_text(encoding="utf-8")
+        dane = json.loads(surowy)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return []
+
+    if not isinstance(dane, list):
+        return []
+
+    wynik: list[dict[str, str]] = []
+    for elem in dane:
+        if not isinstance(elem, dict):
+            continue
+        nazwa_raw = elem.get("nazwa")
+        url_raw = elem.get("url")
+        ikona_raw = elem.get("ikona", "")
+        if not isinstance(nazwa_raw, str) or not isinstance(url_raw, str):
+            continue
+        nazwa = _ZNAKI_KONTROLNE_RE.sub("", nazwa_raw).strip()
+        url = url_raw.strip()
+        if not nazwa or not _url_dozwolony(url):
+            continue
+        ikona = _ZNAKI_KONTROLNE_RE.sub("", ikona_raw).strip() if isinstance(ikona_raw, str) else ""
+        wynik.append(
+            {
+                "nazwa": nazwa[:80],
+                "url": url,
+                "ikona": ikona[:16],
+            }
+        )
+    return wynik
 
 
 def bezpieczna_nazwa_wyswietlana(nazwa: str) -> str:
@@ -81,14 +136,29 @@ class SerwerHTTP:
         kolejka: Kolejka,
         cfg: KonfigSerwera,
         on_zgloszenie: Callable[[int], Any] | Callable[[int], Awaitable[Any]] | None = None,
+        session: aiohttp.ClientSession | None = None,
     ) -> None:
         self.kolejka = kolejka
         self.cfg = cfg
         self.on_zgloszenie = on_zgloszenie
+        self._zewnetrzna_sesja = session
+        self._wlasna_sesja: aiohttp.ClientSession | None = None
         self._runner: web.AppRunner | None = None
         self._site: web.TCPSite | None = None
         self._blokady_uuid: dict[str, asyncio.Lock] = {}
         self._zadania: set[asyncio.Task[Any]] = set()
+
+    def _pobierz_sesje(self) -> aiohttp.ClientSession:
+        if self._zewnetrzna_sesja is not None and not self._zewnetrzna_sesja.closed:
+            return self._zewnetrzna_sesja
+        if self._wlasna_sesja is None or self._wlasna_sesja.closed:
+            self._wlasna_sesja = aiohttp.ClientSession()
+        return self._wlasna_sesja
+
+    async def _zamknij_wlasna_sesje(self) -> None:
+        if self._wlasna_sesja is not None and not self._wlasna_sesja.closed:
+            await self._wlasna_sesja.close()
+        self._wlasna_sesja = None
 
     def _autoryzacja_ok(self, request: web.Request) -> bool:
         oczekiwany = self.cfg.ts_login.strip()
@@ -336,11 +406,125 @@ class SerwerHTTP:
         self._wywolaj_callback(zgl_id)
         return web.json_response({"ok": True, "id": zgl_id})
 
+    async def _start(self, request: web.Request) -> web.Response:
+        if not self._autoryzacja_ok(request):
+            return web.json_response({"ok": False, "blad": "Brak uprawnień."}, status=403)
+        try:
+            html = _START_HTML_PATH.read_text(encoding="utf-8")
+        except OSError:
+            return web.json_response({"ok": False, "blad": "Brak pliku strony startowej."}, status=500)
+        return web.Response(
+            text=html,
+            content_type="text/html",
+            charset="utf-8",
+            headers={
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+                "Referrer-Policy": "no-referrer",
+            },
+        )
+
+    async def _start_stan(self, request: web.Request) -> web.Response:
+        if not self._autoryzacja_ok(request):
+            return web.json_response({"ok": False, "blad": "Brak uprawnień."}, status=403)
+
+        kafelki = wczytaj_kafelki(Path(self.cfg.kafelki_path))
+        panel_url = self.cfg.panel_url.strip().rstrip("/")
+        panel_ok = False
+        dane: dict[str, Any] = {}
+
+        if panel_url:
+            sesja = self._pobierz_sesje()
+            timeout = aiohttp.ClientTimeout(total=PANEL_TIMEOUT_S)
+            try:
+                async with sesja.get(f"{panel_url}/api/dash", timeout=timeout) as resp:
+                    if resp.status == 200:
+                        surowe = await resp.json(content_type=None)
+                        if isinstance(surowe, dict):
+                            dane = {k: surowe.get(k) for k in DOZWOLONE_POLA_DASH}
+                            panel_ok = True
+            except (aiohttp.ClientError, asyncio.TimeoutError, TimeoutError, ValueError, OSError) as exc:
+                log.warning("Nie udało się pobrać /api/dash z panelu: %s", exc)
+
+        return web.json_response(
+            {
+                "ok": True,
+                "panel_ok": panel_ok,
+                "dane": dane,
+                "kafelki": kafelki,
+            },
+            headers={"Cache-Control": "no-store"},
+        )
+
+    async def _start_serwer_akcja(self, request: web.Request) -> web.Response:
+        if not self._autoryzacja_ok(request):
+            return web.json_response({"ok": False, "blad": "Brak uprawnień."}, status=403)
+
+        if request.headers.get("X-Skrzynka", "").strip() != "1":
+            return web.json_response(
+                {"ok": False, "blad": "Brak wymaganego nagłówka X-Skrzynka."},
+                status=403,
+            )
+
+        akcja = request.match_info.get("akcja", "").strip()
+        if akcja not in AKCJE_SERWERA:
+            return web.json_response({"ok": False, "blad": "Nieznana akcja."}, status=404)
+
+        panel_url = self.cfg.panel_url.strip().rstrip("/")
+        if not panel_url:
+            return web.json_response(
+                {"ok": False, "blad": "Brak konfiguracji adresu panelu."},
+                status=502,
+            )
+
+        headers: dict[str, str] = {"Content-Type": "application/json"}
+        token = self.cfg.panel_token.strip()
+        if token:
+            headers["X-Panel-Token"] = token
+
+        sesja = self._pobierz_sesje()
+        timeout = aiohttp.ClientTimeout(total=PANEL_AKCJA_TIMEOUT_S)
+        try:
+            async with sesja.post(
+                f"{panel_url}/api/serwer/{akcja}",
+                data=b"{}",
+                headers=headers,
+                timeout=timeout,
+            ) as resp:
+                odp_json: dict[str, Any] | None = None
+                try:
+                    parsowane = await resp.json(content_type=None)
+                    if isinstance(parsowane, dict):
+                        odp_json = parsowane
+                except ValueError:
+                    odp_json = None
+
+                if 200 <= resp.status < 300:
+                    msg = str(odp_json.get("msg") or "") if odp_json else ""
+                    return web.json_response({"ok": True, "msg": msg})
+
+                blad_panelu = ""
+                if odp_json:
+                    blad_panelu = str(odp_json.get("error") or odp_json.get("blad") or "").strip()
+                komunikat = blad_panelu or f"Panel odpowiedział błędem HTTP {resp.status}."
+                return web.json_response({"ok": False, "blad": komunikat}, status=502)
+        except (aiohttp.ClientError, asyncio.TimeoutError, TimeoutError, OSError) as exc:
+            log.warning("Błąd wywołania akcji serwera %s w panelu: %s", akcja, exc)
+            return web.json_response({"ok": False, "blad": "Panel nie odpowiada."}, status=502)
+
     def zbuduj_aplikacje(self) -> web.Application:
         app = web.Application()
         app.router.add_get("/zdrowie", self._zdrowie)
         app.router.add_get("/apk", self._apk)
         app.router.add_post("/zgloszenie", self._zgloszenie)
+        app.router.add_get("/start", self._start)
+        app.router.add_get("/start/stan", self._start_stan)
+        app.router.add_post("/start/serwer/{akcja}", self._start_serwer_akcja)
+
+        async def _posprzataj(_app: web.Application) -> None:
+            await self._zamknij_wlasna_sesje()
+
+        app.on_cleanup.append(_posprzataj)
         return app
 
     async def uruchom(self) -> bool:
@@ -364,3 +548,4 @@ class SerwerHTTP:
             await self._runner.cleanup()
             self._runner = None
             self._site = None
+        await self._zamknij_wlasna_sesje()

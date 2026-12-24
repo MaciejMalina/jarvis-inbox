@@ -26,7 +26,8 @@ Automatycznie obsługiwane kategorie:
 | `DISCORD_CH_INBOX` | *(brak — wyłącza cog)* | ID kanału Discorda ze skrzynką. Gdy brak, cog się nie ładuje. |
 | `DISCORD_OWNER_ID` | *(wymagane)* | ID użytkownika Discorda — bot reaguje wyłącznie na tę osobę (wiadomości i przyciski). |
 | `TODO_URL` | (z `.env`) | Adres serwisu listy zadań. |
-| `PANEL_URL` | (z `.env`) | Adres panelu (kalendarz oraz `/api/serwer/wake`). |
+| `PANEL_URL` | (z `.env`) | Adres panelu (kalendarz, `/api/dash` dla `/start` oraz `/api/serwer/*`). |
+| `PANEL_TOKEN` | *(puste)* | Opcjonalny token panelu przekazywany jako `X-Panel-Token` w `POST /start/serwer/{akcja}`. |
 | `OLLAMA_URL` | (z `.env`) | Adres serwera Ollama. |
 | `OLLAMA_MODEL` | `qwen3.5:4b` | Model używany do klasyfikacji niepewnych zgłoszeń. |
 | `WHISPER_URL` | (z `.env`) | Adres serwisu Whisper ASR dla wiadomości głosowych i nagrań audio. |
@@ -40,7 +41,7 @@ Automatycznie obsługiwane kategorie:
 | `RADARR_PROFIL` | *(puste — auto)* | Opcjonalne ID profilu jakości w Radarrze; puste wybiera najczęstszy profil w bibliotece. |
 | `PAMIEC_URL` | *(puste)* | Adres usługi Pamięci domowej (`pamiec/`, sonda `/zdrowie` i zapytania `/pytaj`). |
 | `PAMIEC_TOKEN` | *(puste)* | Token Bearer usługi Pamięci domowej (`Authorization: Bearer <t>`). |
-| `SKRZYNKA_DB` | `data/skrzynka.db` | Ścieżka bazy SQLite (obok powstają katalog `pliki/` i opcjonalnie `skrzynka.apk`). |
+| `SKRZYNKA_DB` | `data/skrzynka.db` | Ścieżka bazy SQLite (obok powstają katalog `pliki/` oraz opcjonalne `kafelki.json` i `skrzynka.apk`). |
 | `SKRZYNKA_TS_LOGIN` | *(puste — wyłącza HTTP)* | Oczekiwana wartość nagłówka `Tailscale-User-Login` z `tailscale serve`. Gdy brak, serwer HTTP nie startuje. |
 | `SKRZYNKA_PORT` | `8088` | Lokalny port serwera HTTP (nasłuch wyłącznie na `localhost`). |
 
@@ -56,12 +57,32 @@ tailscale serve --bg --https=8447 http://localhost:8088
 Endpointy (wszystkie wymagają zgodnego `Tailscale-User-Login`):
 - `GET /zdrowie` — zwraca `{"ok": true}`,
 - `GET /apk` — serwuje `data/skrzynka.apk` do pobrania na telefon (404, gdy brak pliku),
+- `GET /start` — mobilna strona startowa „Jarvis” (jasny i ciemny motyw, stan serwera z akcjami Obudź/Uśpij/Restart, stan malinki, pogoda, problemy z Uptime Kuma, otwarte zadania i kafelki usług, odświeżanie co 10 s na widocznej karcie),
+- `GET /start/stan` — zwraca JSON `{"ok", "panel_ok", "dane": {serwer, malinka, pogoda, kuma, todo}, "kafelki": [...]}` na podstawie `GET {PANEL_URL}/api/dash` (timeout 8 s; gdy panel nie odpowiada, zwraca status 200 z `panel_ok: false` i kafelkami),
+- `POST /start/serwer/{akcja}` — akcje `wake`, `sleep`, `reboot` (inne = 404); wymaga nagłówka `X-Skrzynka: 1`; przekazuje `POST {PANEL_URL}/api/serwer/{akcja}` z `Content-Type: application/json`, ciałem `{}` i opcjonalnym nagłówkiem `X-Panel-Token`,
 - `POST /zgloszenie` — `multipart/form-data` (pola `tekst`, `plik` 0..10, limit 100 MB), wymaga nagłówków `X-Skrzynka: 1` oraz `X-Zgloszenie-Id: <UUID>`.
+
+### Kafelki usług (`kafelki.json`)
+
+Obok pliku bazy `SKRZYNKA_DB` (domyślnie `data/kafelki.json`) można umieścić listę skrótów pokazywanych na stronie `/start`:
+
+```json
+[
+  {"nazwa": "Nextcloud", "url": "https://nc.twoj-tailnet.ts.net", "ikona": "☁️"},
+  {"nazwa": "Paperless", "url": "https://docs.twoj-tailnet.ts.net", "ikona": "📄"}
+]
+```
+
+Akceptowane są wyłącznie adresy ze schematem `http://` lub `https://` (pozostałe wpisy są odrzucane). Brak pliku lub niepoprawny JSON daje pustą listę kafelków.
 
 ## Budowanie aplikacji Android (`android/`)
 
-Aplikacja (`pl.maciej.skrzynka`, minSdk 29, targetSdk 35) jest napisana w czystej Javie bez Gradle i bez
-bibliotek zewnętrznych.
+Aplikacja **Jarvis** (`pl.maciej.skrzynka`, wersja 2.0, minSdk 29, targetSdk 35) jest napisana w czystej Javie bez Gradle i bez
+bibliotek zewnętrznych. Posiada dolny pasek z dwiema zakładkami:
+- **Start** (domyślna) — `WebView` ładujący `<adres serwera>/start` (linki poza adresem serwera otwierają się w przeglądarce; przy braku połączenia wyświetlany jest natywny komunikat z przyciskiem „Spróbuj ponownie”),
+- **Wyślij** — formularz szybkiego wysyłania zgłoszeń oraz konfiguracja adresu serwera.
+
+Systemowe „Udostępnij” (`ShareActivity`) działa bez zmian. Nazwa pakietu, klucz podpisujący i nazwa pliku APK (`skrzynka.apk`) pozostają niezmienione.
 
 1. Upewnij się, że masz zainstalowane Android SDK (`ANDROID_HOME` lub `%LOCALAPPDATA%\Android\Sdk`) oraz JDK (`javac`, `keytool`, `jar`) w `PATH`.
 2. W Git Bash na Windows (lub w bashu na Linuksie) uruchom:

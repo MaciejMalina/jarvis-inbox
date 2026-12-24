@@ -1,76 +1,207 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/korzen_glowny"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fillViewport="true">
+    android:background="@color/tlo_okna"
+    android:orientation="vertical">
 
-    <LinearLayout
+    <FrameLayout
+        android:id="@+id/kontener_tresci"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="16dp">
+        android:layout_height="0dp"
+        android:layout_weight="1">
 
-        <TextView
+        <FrameLayout
+            android:id="@+id/kontener_start"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/etykieta_tekst"
-            android:textStyle="bold" />
+            android:layout_height="match_parent">
 
-        <EditText
-            android:id="@+id/pole_tekst"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:gravity="top|start"
-            android:hint="@string/podpowiedz_tekst"
-            android:inputType="textMultiLine|textCapSentences"
-            android:minLines="5" />
-
-        <TextView
-            android:id="@+id/tekst_blad"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:textColor="#C62828"
-            android:visibility="gone" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            <WebView
+                android:id="@+id/webview_start"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
 
             <ProgressBar
-                android:id="@+id/postep"
-                style="?android:attr/progressBarStyleSmall"
+                android:id="@+id/postep_start"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="10dp"
+                android:layout_gravity="center"
                 android:visibility="gone" />
 
-            <Button
-                android:id="@+id/przycisk_wyslij"
+            <LinearLayout
+                android:id="@+id/blad_start_widok"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@color/tlo_okna"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="24dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/blad_start_tekst"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:textColor="@color/tekst_glowny"
+                    android:textSize="16sp" />
+
+                <Button
+                    android:id="@+id/przycisk_ponow_start"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="@string/przycisk_sprobuj_ponownie" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <ScrollView
+            android:id="@+id/kontener_wyslij"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true"
+            android:visibility="gone">
+
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/przycisk_wyslij" />
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/etykieta_tekst"
+                    android:textStyle="bold" />
+
+                <EditText
+                    android:id="@+id/pole_tekst"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:gravity="top|start"
+                    android:hint="@string/podpowiedz_tekst"
+                    android:inputType="textMultiLine|textCapSentences"
+                    android:minLines="5" />
+
+                <TextView
+                    android:id="@+id/tekst_blad"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:textColor="#C62828"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ProgressBar
+                        android:id="@+id/postep"
+                        style="?android:attr/progressBarStyleSmall"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="10dp"
+                        android:visibility="gone" />
+
+                    <Button
+                        android:id="@+id/przycisk_wyslij"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/przycisk_wyslij" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:text="@string/etykieta_serwer"
+                    android:textStyle="bold" />
+
+                <EditText
+                    android:id="@+id/pole_serwer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:hint="@string/podpowiedz_serwer"
+                    android:inputType="textUri"
+                    android:singleLine="true" />
+
+            </LinearLayout>
+        </ScrollView>
+    </FrameLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/ramka_paska" />
+
+    <LinearLayout
+        android:id="@+id/pasek_zakladek"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/tlo_paska"
+        android:baselineAligned="false"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:id="@+id/zakladka_start"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <View
+                android:id="@+id/wskaznik_start"
+                android:layout_width="match_parent"
+                android:layout_height="3dp"
+                android:background="@color/zakladka_aktywna" />
+
+            <TextView
+                android:id="@+id/etykieta_start"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:minHeight="52dp"
+                android:text="@string/zakladka_start"
+                android:textSize="15sp" />
         </LinearLayout>
 
-        <TextView
-            android:layout_width="match_parent"
+        <LinearLayout
+            android:id="@+id/zakladka_wyslij"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="@string/etykieta_serwer"
-            android:textStyle="bold" />
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
 
-        <EditText
-            android:id="@+id/pole_serwer"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:hint="@string/podpowiedz_serwer"
-            android:inputType="textUri"
-            android:singleLine="true" />
+            <View
+                android:id="@+id/wskaznik_wyslij"
+                android:layout_width="match_parent"
+                android:layout_height="3dp"
+                android:background="@color/zakladka_aktywna"
+                android:visibility="invisible" />
 
+            <TextView
+                android:id="@+id/etykieta_wyslij"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:minHeight="52dp"
+                android:text="@string/zakladka_wyslij"
+                android:textSize="15sp" />
+        </LinearLayout>
     </LinearLayout>
-</ScrollView>
+
+</LinearLayout>

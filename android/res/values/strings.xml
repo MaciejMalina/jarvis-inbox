@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Skrzynka</string>
+    <string name="app_name">Jarvis</string>
+    <string name="zakladka_start">Start</string>
+    <string name="zakladka_wyslij">Wyślij</string>
     <string name="etykieta_tekst">Treść zgłoszenia</string>
     <string name="podpowiedz_tekst">Wpisz zadanie, notatkę, link lub tytuł filmu…</string>
     <string name="etykieta_serwer">Adres serwera</string>
@@ -9,7 +11,14 @@
     <string name="przycisk_wyslij">Wyślij</string>
     <string name="przycisk_ponow">Ponów</string>
     <string name="przycisk_anuluj">Anuluj</string>
+    <string name="przycisk_sprobuj_ponownie">Spróbuj ponownie</string>
     <string name="toast_przyjete">Przyjęte</string>
     <string name="status_wysylanie">Wysyłanie…</string>
     <string name="blad_puste">Wpisz treść albo udostępnij plik.</string>
+    <string name="blad_start_polaczenie">Nie można załadować strony Start.\nSprawdź, czy Tailscale jest włączony i czy adres serwera jest poprawny.</string>
+    <string name="blad_start_adres">Adres serwera musi zaczynać się od https://</string>
+    <string name="blad_start_http">Błąd serwera (HTTP %1$d).</string>
+    <string name="blad_start_uprawnienia">Brak uprawnień (HTTP %1$d) — sprawdź, czy Tailscale jest włączony.</string>
+    <string name="blad_start_ssl">Błąd połączenia HTTPS — sprawdź adres serwera i czy Tailscale jest włączony.</string>
+    <string name="blad_brak_przegladarki">Brak przeglądarki do otwarcia linku.</string>
 </resources>

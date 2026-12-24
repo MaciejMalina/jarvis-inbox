@@ -343,6 +343,8 @@ class Skrzynka(commands.Cog):
         self._cfg_serwera = cfg_serwera or KonfigSerwera(
             pliki_dir=self.pliki_dir,
             apk_path=self.db_path.parent / "skrzynka.apk",
+            kafelki_path=self.db_path.parent / "kafelki.json",
+            panel_url=cfg_celow.panel_url,
         )
         self.cele: Cele | None = None
         self.silnik: Silnik | None = None
@@ -358,6 +360,7 @@ class Skrzynka(commands.Cog):
             self.kolejka,
             self._cfg_serwera,
             on_zgloszenie=self._zgloszenie_z_http,
+            session=self.session,
         )
         try:
             await self.serwer.uruchom()
@@ -677,6 +680,7 @@ async def setup(bot: commands.Bot) -> None:
 
     todo_url = os.environ.get("TODO_URL", "")
     panel_url = os.environ.get("PANEL_URL", "")
+    panel_token = os.environ.get("PANEL_TOKEN", "").strip()
     ollama_url = os.environ.get("OLLAMA_URL", "")
     ollama_model = os.environ.get("OLLAMA_MODEL", "qwen3.5:4b")
     whisper_url = os.environ.get("WHISPER_URL", "")
@@ -729,6 +733,9 @@ async def setup(bot: commands.Bot) -> None:
         port=port,
         pliki_dir=db_parent / "pliki",
         apk_path=db_parent / "skrzynka.apk",
+        kafelki_path=db_parent / "kafelki.json",
+        panel_url=panel_url,
+        panel_token=panel_token,
     )
 
     bot.add_dynamic_items(PrzyciskCofnij, PrzyciskWyboru, PrzyciskFilmu)
