@@ -137,3 +137,15 @@ Adresy, hasła i klucze są tylko w `.env` (poza gitem). Wzór: `.env.example`.
 
 Gdy serwer śpi, obie strony proponują jego obudzenie. Blokada odciskiem to blokada ekranu w apce; dostępu do
 samych adresów pilnuje logowanie Tailscale.
+
+## Wysyłanie na laptop i PC (etap 4)
+
+W apce (zakładka „Wyślij” i „Udostępnij”) można wybrać Skrzynkę, laptop albo PC. Przesyłka czeka na malince
+(`inbox/komputery.py`, do 7 dni, łącznie 500 MB), a komputer pobiera ją odbiornikiem z folderu `komputer/`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File komputer\instaluj.ps1 -Cel laptop -Serwer https://<host-tailnet>:8447
+```
+
+Pliki trafiają do `Pobrane\Z telefonu` (nic nie jest uruchamiane), tekst do schowka, pojedynczy adres otwiera się
+w przeglądarce. Odinstalowanie: ta sama komenda z `-Odinstaluj`.

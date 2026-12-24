@@ -38,7 +38,8 @@ final class WysylkaHttp {
             String adresBazowy,
             String zgloszenieId,
             String tekst,
-            List<PlikDoWyslania> pliki)
+            List<PlikDoWyslania> pliki,
+            Cel cel)
             throws BladWysylki {
         String baza = adresBazowy == null ? "" : adresBazowy.trim();
         while (baza.endsWith("/")) {
@@ -60,7 +61,7 @@ final class WysylkaHttp {
         String granica = "----SkrzynkaBoundary" + UUID.randomUUID().toString().replace("-", "");
         HttpURLConnection conn = null;
         try {
-            URL url = new URL(baza + "/zgloszenie");
+            URL url = new URL(baza + cel.sciezka);
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("POST");
             conn.setDoOutput(true);
@@ -118,6 +119,34 @@ final class WysylkaHttp {
         } catch (IOException e) {
             throw new BladWysylki(
                     "Błąd połączenia — sprawdź, czy Tailscale jest włączony (" + e.getMessage() + ").");
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
+        }
+    }
+
+    /** GET /komputery – wywoływać tylko z wątku tła. */
+    static JSONObject stanKomputerow(String adresBazowy) throws BladWysylki {
+        String baza = Konfig.normalizujBaze(adresBazowy);
+        if (!baza.startsWith("https://")) {
+            throw new BladWysylki("Adres serwera musi zaczynać się od https://");
+        }
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(baza + "/komputery").openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(10000);
+            conn.setReadTimeout(10000);
+            int kod = conn.getResponseCode();
+            if (kod < 200 || kod >= 300) {
+                throw new BladWysylki("Błąd serwera (HTTP " + kod + ").");
+            }
+            return new JSONObject(odczytajKrotkiTekst(conn.getInputStream()));
+        } catch (BladWysylki e) {
+            throw e;
+        } catch (Exception e) {
+            throw new BladWysylki("Nie można sprawdzić stanu: " + e.getMessage());
         } finally {
             if (conn != null) {
                 conn.disconnect();

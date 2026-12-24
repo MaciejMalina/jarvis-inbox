@@ -7,6 +7,7 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.RadioGroup;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -17,6 +18,7 @@ import java.util.UUID;
 /** Okno dialogowe obsługujące systemowe „Udostępnij” (SEND i SEND_MULTIPLE dla dowolnych typów). */
 public class ShareActivity extends Activity implements WysylkaManager.Listener {
     private static final String STAN_ZGLOSZENIE_ID = "zgloszenie_id";
+    private static final String STAN_CEL = "cel";
 
     private TextView podglad;
     private EditText poleDopisek;
@@ -24,8 +26,11 @@ public class ShareActivity extends Activity implements WysylkaManager.Listener {
     private View sekcjaPostep;
     private Button przyciskWyslij;
     private Button przyciskAnuluj;
+    private RadioGroup wyborCelu;
+    private TextView stanCelu;
 
     private String zgloszenieId;
+    private Cel wybranyCel = Cel.SKRZYNKA;
     private String udostepnionyTekst = "";
     private final List<PlikDoWyslania> pliki = new ArrayList<>();
 
@@ -41,10 +46,21 @@ public class ShareActivity extends Activity implements WysylkaManager.Listener {
         sekcjaPostep = findViewById(R.id.sekcja_postep);
         przyciskWyslij = findViewById(R.id.przycisk_wyslij);
         przyciskAnuluj = findViewById(R.id.przycisk_anuluj);
+        wyborCelu = findViewById(R.id.wybor_celu);
+        stanCelu = findViewById(R.id.stan_celu);
 
         if (savedInstanceState != null) {
             zgloszenieId = savedInstanceState.getString(STAN_ZGLOSZENIE_ID);
+            wybranyCel = Cel.valueOf(savedInstanceState.getString(STAN_CEL, Cel.SKRZYNKA.name()));
         }
+        wyborCelu.check(wybranyCel.idRadia());
+        wyborCelu.setOnCheckedChangeListener(
+                new RadioGroup.OnCheckedChangeListener() {
+                    @Override
+                    public void onCheckedChanged(RadioGroup group, int checkedId) {
+                        zmienCel(Cel.zRadia(checkedId));
+                    }
+                });
         if (zgloszenieId == null || zgloszenieId.isEmpty()) {
             zgloszenieId = UUID.randomUUID().toString();
         }
@@ -86,6 +102,44 @@ public class ShareActivity extends Activity implements WysylkaManager.Listener {
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putString(STAN_ZGLOSZENIE_ID, zgloszenieId);
+        outState.putString(STAN_CEL, wybranyCel.name());
+    }
+
+    /** Zmiana celu po błędzie wymaga nowego X-Zgloszenie-Id, więc id zawsze odnawiamy. */
+    private void zmienCel(Cel nowy) {
+        if (nowy == wybranyCel) {
+            return;
+        }
+        wybranyCel = nowy;
+        WysylkaManager.wyczysc(zgloszenieId);
+        zgloszenieId = UUID.randomUUID().toString();
+        tekstBlad.setVisibility(View.GONE);
+        naZmianeStanu(WysylkaManager.Stan.BEZCZYNNA, null);
+        if (wybranyCel == Cel.SKRZYNKA) {
+            stanCelu.setVisibility(View.GONE);
+            return;
+        }
+        stanCelu.setText(R.string.stan_celu_sprawdzam);
+        stanCelu.setVisibility(View.VISIBLE);
+        StanKomputerow.pobierz(
+                Konfig.pobierzSerwer(this),
+                wybranyCel,
+                new StanKomputerow.Odbiorca() {
+                    @Override
+                    public void naWynik(Cel cel, String tekst) {
+                        if (isFinishing() || isDestroyed() || cel != wybranyCel) {
+                            return;
+                        }
+                        stanCelu.setText(tekst);
+                    }
+                });
+    }
+
+    private void ustawWyborCelu(boolean wlaczony) {
+        wyborCelu.setEnabled(wlaczony);
+        for (int i = 0; i < wyborCelu.getChildCount(); i++) {
+            wyborCelu.getChildAt(i).setEnabled(wlaczony);
+        }
     }
 
     @SuppressWarnings("deprecation")
@@ -176,6 +230,7 @@ public class ShareActivity extends Activity implements WysylkaManager.Listener {
                 Konfig.pobierzSerwer(this),
                 calyTekst,
                 pliki,
+                wybranyCel,
                 this);
     }
 
@@ -184,6 +239,7 @@ public class ShareActivity extends Activity implements WysylkaManager.Listener {
         if (isFinishing() || isDestroyed()) {
             return;
         }
+        ustawWyborCelu(stan != WysylkaManager.Stan.W_TOKU);
         if (stan == WysylkaManager.Stan.W_TOKU) {
             sekcjaPostep.setVisibility(View.VISIBLE);
             tekstBlad.setVisibility(View.GONE);

@@ -18,6 +18,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ProgressBar;
+import android.widget.RadioGroup;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -72,8 +73,11 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
     private TextView tekstBlad;
     private ProgressBar postep;
     private Button przyciskWyslij;
+    private RadioGroup wyborCelu;
+    private TextView stanCelu;
 
     private String zgloszenieId;
+    private Cel wybranyCel = Cel.SKRZYNKA;
     private int wybranaZakladka = ZAKLADKA_START;
     private boolean notatkiOdblokowane = false;
     private boolean promptBiometriiAktywny = false;
@@ -118,6 +122,8 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
         tekstBlad = findViewById(R.id.tekst_blad);
         postep = findViewById(R.id.postep);
         przyciskWyslij = findViewById(R.id.przycisk_wyslij);
+        wyborCelu = findViewById(R.id.wybor_celu);
+        stanCelu = findViewById(R.id.stan_celu);
 
         skonfigurujEdgeToEdge();
 
@@ -202,6 +208,16 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
                     }
                 });
 
+        wybranyCel = Konfig.pobierzCel(this);
+        wyborCelu.check(wybranyCel.idRadia());
+        wyborCelu.setOnCheckedChangeListener(
+                new RadioGroup.OnCheckedChangeListener() {
+                    @Override
+                    public void onCheckedChanged(RadioGroup group, int checkedId) {
+                        zmienCel(Cel.zRadia(checkedId));
+                    }
+                });
+
         przyciskOdblokujNotatki.setOnClickListener(
                 new View.OnClickListener() {
                     @Override
@@ -269,6 +285,9 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
             kartaNotatki.naWznowienieAktywnosci();
         } else if (wybranaZakladka == ZAKLADKA_NOTATKI) {
             zaktualizujEkranBlokadyNotatek();
+        }
+        if (wybranaZakladka == ZAKLADKA_WYSLIJ) {
+            odswiezStanCelu();
         }
     }
 
@@ -400,6 +419,9 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
         }
         wybranaZakladka = zakladka;
         zastosujWidokZakladki();
+        if (wybranaZakladka == ZAKLADKA_WYSLIJ) {
+            odswiezStanCelu();
+        }
         if (wybranaZakladka == ZAKLADKA_NOTATKI && !notatkiOdblokowane) {
             uruchomOdblokowanieNotatek();
         }
@@ -665,7 +687,50 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
                 Konfig.pobierzSerwer(this),
                 tekst,
                 Collections.<PlikDoWyslania>emptyList(),
+                wybranyCel,
                 this);
+    }
+
+    /** Zmiana celu po błędzie wymaga nowego X-Zgloszenie-Id, więc id zawsze odnawiamy. */
+    private void zmienCel(Cel nowy) {
+        if (nowy == wybranyCel) {
+            return;
+        }
+        wybranyCel = nowy;
+        Konfig.zapiszCel(this, nowy);
+        WysylkaManager.wyczysc(zgloszenieId);
+        zgloszenieId = UUID.randomUUID().toString();
+        tekstBlad.setVisibility(View.GONE);
+        naZmianeStanu(WysylkaManager.Stan.BEZCZYNNA, null);
+        odswiezStanCelu();
+    }
+
+    private void odswiezStanCelu() {
+        if (wybranyCel == Cel.SKRZYNKA) {
+            stanCelu.setVisibility(View.GONE);
+            return;
+        }
+        stanCelu.setText(R.string.stan_celu_sprawdzam);
+        stanCelu.setVisibility(View.VISIBLE);
+        StanKomputerow.pobierz(
+                Konfig.pobierzSerwer(this),
+                wybranyCel,
+                new StanKomputerow.Odbiorca() {
+                    @Override
+                    public void naWynik(Cel cel, String tekst) {
+                        if (isFinishing() || isDestroyed() || cel != wybranyCel) {
+                            return;
+                        }
+                        stanCelu.setText(tekst);
+                    }
+                });
+    }
+
+    private void ustawWyborCelu(boolean wlaczony) {
+        wyborCelu.setEnabled(wlaczony);
+        for (int i = 0; i < wyborCelu.getChildCount(); i++) {
+            wyborCelu.getChildAt(i).setEnabled(wlaczony);
+        }
     }
 
     @Override
@@ -673,6 +738,7 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
         if (isFinishing() || isDestroyed()) {
             return;
         }
+        ustawWyborCelu(stan != WysylkaManager.Stan.W_TOKU);
         if (stan == WysylkaManager.Stan.W_TOKU) {
             postep.setVisibility(View.VISIBLE);
             tekstBlad.setVisibility(View.GONE);

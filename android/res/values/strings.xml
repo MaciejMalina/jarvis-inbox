@@ -11,6 +11,10 @@
     <string name="etykieta_serwer">Adres serwera</string>
     <string name="podpowiedz_serwer">https://nazwa-hosta.twoj-tailnet:8447</string>
     <string name="podpowiedz_dopisek">Dopisek (opcjonalnie)…</string>
+    <string name="cel_skrzynka">Skrzynka</string>
+    <string name="cel_laptop">Laptop</string>
+    <string name="cel_pc">PC</string>
+    <string name="stan_celu_sprawdzam">Sprawdzam stan…</string>
     <string name="przycisk_wyslij">Wyślij</string>
     <string name="przycisk_ponow">Ponów</string>
     <string name="przycisk_anuluj">Anuluj</string>

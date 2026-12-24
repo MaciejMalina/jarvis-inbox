@@ -20,6 +20,7 @@ import aiohttp
 from aiohttp import web
 
 from .ekrany import Ekrany
+from .komputery import Komputery
 from .kolejka import Kolejka
 
 log = logging.getLogger(__name__)
@@ -106,7 +107,9 @@ def wczytaj_kafelki(sciezka: Path) -> list[dict[str, str]]:
 
 def bezpieczna_nazwa_wyswietlana(nazwa: str) -> str:
     """Wyciąga samą nazwę pliku bez ścieżki, nawigacji katalogów i znaków kontrolnych."""
-    czysty = _ZNAKI_KONTROLNE_RE.sub("", nazwa or "")
+    # Nazwa spoza UTF-8 przychodzi z surogatami, których nie da się zapisać do pliku ani JSON-a.
+    nazwa = (nazwa or "").encode("utf-8", "replace").decode("utf-8")
+    czysty = _ZNAKI_KONTROLNE_RE.sub("", nazwa)
     czysty = czysty.replace("\\", "/").split("/")[-1]
     while ".." in czysty:
         czysty = czysty.replace("..", "")
@@ -160,6 +163,7 @@ class SerwerHTTP:
             autoryzacja_ok=self._autoryzacja_ok,
             pobierz_sesje=self._pobierz_sesje,
         )
+        self.komputery = Komputery(cfg=cfg, autoryzacja_ok=self._autoryzacja_ok)
 
     def _pobierz_sesje(self) -> aiohttp.ClientSession:
         if self._zewnetrzna_sesja is not None and not self._zewnetrzna_sesja.closed:
@@ -534,6 +538,7 @@ class SerwerHTTP:
         app.router.add_get("/start/stan", self._start_stan)
         app.router.add_post("/start/serwer/{akcja}", self._start_serwer_akcja)
         self.ekrany.zarejestruj(app)
+        self.komputery.zarejestruj(app)
 
         async def _posprzataj(_app: web.Application) -> None:
             await self._zamknij_wlasna_sesje()

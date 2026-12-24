@@ -66,6 +66,7 @@ final class WysylkaManager {
             final String adresSerwera,
             final String tekst,
             final List<PlikDoWyslania> pliki,
+            final Cel cel,
             Listener listener) {
         final Context appCtx = ctx.getApplicationContext();
         final List<PlikDoWyslania> kopiaPlikow =
@@ -94,7 +95,7 @@ final class WysylkaManager {
                             public void run() {
                                 try {
                                     WysylkaHttp.wyslij(
-                                            appCtx, adresSerwera, zgloszenieId, tekst, kopiaPlikow);
+                                            appCtx, adresSerwera, zgloszenieId, tekst, kopiaPlikow, cel);
                                     zakoncz(zgloszenieId, Stan.SUKCES, null);
                                 } catch (WysylkaHttp.BladWysylki e) {
                                     zakoncz(zgloszenieId, Stan.BLAD, e.getMessage());

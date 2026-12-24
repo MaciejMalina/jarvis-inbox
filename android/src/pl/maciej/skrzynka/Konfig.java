@@ -10,6 +10,7 @@ final class Konfig {
 
     private static final String PREFS = "skrzynka_prefs";
     private static final String KLUCZ_SERWER = "adres_serwera";
+    private static final String KLUCZ_CEL = "cel_wysylki";
 
     private Konfig() {}
 
@@ -35,6 +36,25 @@ final class Konfig {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KLUCZ_SERWER, czysty)
+                .apply();
+    }
+
+    /** Ostatnio wybrany cel zakładki Wyślij (ShareActivity go nie czyta). */
+    static Cel pobierzCel(Context ctx) {
+        String zapisany =
+                ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                        .getString(KLUCZ_CEL, Cel.SKRZYNKA.name());
+        try {
+            return Cel.valueOf(zapisany);
+        } catch (IllegalArgumentException e) {
+            return Cel.SKRZYNKA;
+        }
+    }
+
+    static void zapiszCel(Context ctx, Cel cel) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KLUCZ_CEL, cel.name())
                 .apply();
     }
 
