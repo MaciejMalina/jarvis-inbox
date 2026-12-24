@@ -46,13 +46,25 @@ final class Konfig {
         return baza;
     }
 
-    static AdresStrony adresStart(String adresSerwera) {
+    private static AdresStrony adresSciezki(String adresSerwera, String sciezka) {
         String baza = normalizujBaze(adresSerwera);
         Uri uri = Uri.parse(baza);
         if (!baza.startsWith("https://") || uri.getHost() == null || uri.getHost().isEmpty()) {
             return null;
         }
-        return new AdresStrony(baza + "/start", uri);
+        return new AdresStrony(baza + sciezka, uri);
+    }
+
+    static AdresStrony adresStart(String adresSerwera) {
+        return adresSciezki(adresSerwera, "/start");
+    }
+
+    static AdresStrony adresZapytaj(String adresSerwera) {
+        return adresSciezki(adresSerwera, "/zapytaj");
+    }
+
+    static AdresStrony adresNotatki(String adresSerwera) {
+        return adresSciezki(adresSerwera, "/notatki");
     }
 
     static AdresStrony adresPanel(String adresSerwera) {

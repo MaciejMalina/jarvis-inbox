@@ -1,13 +1,18 @@
 package pl.maciej.skrzynka;
 
 import android.app.Activity;
+import android.app.KeyguardManager;
 import android.content.Context;
 import android.graphics.Insets;
 import android.graphics.Typeface;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
@@ -19,31 +24,48 @@ import android.widget.Toast;
 import java.util.Collections;
 import java.util.UUID;
 
-/** Główny ekran aplikacji Jarvis: zakładki Start, Panel (WebView) oraz Wyślij (formularz). */
+/**
+ * Główny ekran aplikacji Jarvis: zakładki Start, Panel, Wyślij, Zapytaj i Notatki (za blokadą).
+ */
 public class MainActivity extends Activity implements WysylkaManager.Listener {
     private static final String STAN_ZGLOSZENIE_ID = "zgloszenie_id";
     private static final String STAN_ZAKLADKA = "wybrana_zakladka";
+    private static final String STAN_NOTATKI_ODBLOKOWANE = "notatki_odblokowane";
 
     private static final int ZAKLADKA_START = 0;
     private static final int ZAKLADKA_PANEL = 1;
     private static final int ZAKLADKA_WYSLIJ = 2;
+    private static final int ZAKLADKA_ZAPYTAJ = 3;
+    private static final int ZAKLADKA_NOTATKI = 4;
 
     private View korzenGlowny;
     private View kontenerWyslij;
+    private View kontenerNotatki;
+    private View blokadaNotatek;
+    private TextView tekstBlokadyNotatek;
+    private Button przyciskOdblokujNotatki;
     private View pasekZakladek;
 
     private KartaWebView kartaStart;
     private KartaWebView kartaPanel;
+    private KartaWebView kartaZapytaj;
+    private KartaWebView kartaNotatki;
 
     private View zakladkaStart;
     private View zakladkaPanel;
     private View zakladkaWyslij;
+    private View zakladkaZapytaj;
+    private View zakladkaNotatki;
     private View wskaznikStart;
     private View wskaznikPanel;
     private View wskaznikWyslij;
+    private View wskaznikZapytaj;
+    private View wskaznikNotatki;
     private TextView etykietaStart;
     private TextView etykietaPanel;
     private TextView etykietaWyslij;
+    private TextView etykietaZapytaj;
+    private TextView etykietaNotatki;
 
     private EditText poleTekst;
     private EditText poleSerwer;
@@ -53,6 +75,10 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
 
     private String zgloszenieId;
     private int wybranaZakladka = ZAKLADKA_START;
+    private boolean notatkiOdblokowane = false;
+    private boolean promptBiometriiAktywny = false;
+    private CancellationSignal sygnalBiometrii;
+    private String komunikatBlokadyNotatek;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -63,17 +89,29 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
         FrameLayout kontenerStart = findViewById(R.id.kontener_start);
         FrameLayout kontenerPanel = findViewById(R.id.kontener_panel);
         kontenerWyslij = findViewById(R.id.kontener_wyslij);
+        FrameLayout kontenerZapytaj = findViewById(R.id.kontener_zapytaj);
+        kontenerNotatki = findViewById(R.id.kontener_notatki);
+        FrameLayout kontenerNotatkiWebView = findViewById(R.id.kontener_notatki_webview);
+        blokadaNotatek = findViewById(R.id.blokada_notatek);
+        tekstBlokadyNotatek = findViewById(R.id.tekst_blokady_notatek);
+        przyciskOdblokujNotatki = findViewById(R.id.przycisk_odblokuj_notatki);
         pasekZakladek = findViewById(R.id.pasek_zakladek);
 
         zakladkaStart = findViewById(R.id.zakladka_start);
         zakladkaPanel = findViewById(R.id.zakladka_panel);
         zakladkaWyslij = findViewById(R.id.zakladka_wyslij);
+        zakladkaZapytaj = findViewById(R.id.zakladka_zapytaj);
+        zakladkaNotatki = findViewById(R.id.zakladka_notatki);
         wskaznikStart = findViewById(R.id.wskaznik_start);
         wskaznikPanel = findViewById(R.id.wskaznik_panel);
         wskaznikWyslij = findViewById(R.id.wskaznik_wyslij);
+        wskaznikZapytaj = findViewById(R.id.wskaznik_zapytaj);
+        wskaznikNotatki = findViewById(R.id.wskaznik_notatki);
         etykietaStart = findViewById(R.id.etykieta_start);
         etykietaPanel = findViewById(R.id.etykieta_panel);
         etykietaWyslij = findViewById(R.id.etykieta_wyslij);
+        etykietaZapytaj = findViewById(R.id.etykieta_zapytaj);
+        etykietaNotatki = findViewById(R.id.etykieta_notatki);
 
         poleTekst = findViewById(R.id.pole_tekst);
         poleSerwer = findViewById(R.id.pole_serwer);
@@ -109,16 +147,45 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
                             }
                         });
 
+        kartaZapytaj =
+                new KartaWebView(
+                        this,
+                        kontenerZapytaj,
+                        "zapytaj",
+                        R.string.blad_zapytaj_polaczenie,
+                        new KartaWebView.DostawcaAdresu() {
+                            @Override
+                            public Konfig.AdresStrony zbuduj(String adresSerwera) {
+                                return Konfig.adresZapytaj(adresSerwera);
+                            }
+                        });
+
+        kartaNotatki =
+                new KartaWebView(
+                        this,
+                        kontenerNotatkiWebView,
+                        "notatki",
+                        R.string.blad_notatki_polaczenie,
+                        new KartaWebView.DostawcaAdresu() {
+                            @Override
+                            public Konfig.AdresStrony zbuduj(String adresSerwera) {
+                                return Konfig.adresNotatki(adresSerwera);
+                            }
+                        });
+
         if (savedInstanceState != null) {
             zgloszenieId = savedInstanceState.getString(STAN_ZGLOSZENIE_ID);
             wybranaZakladka = savedInstanceState.getInt(STAN_ZAKLADKA, ZAKLADKA_START);
-            if (wybranaZakladka != ZAKLADKA_START
-                    && wybranaZakladka != ZAKLADKA_PANEL
-                    && wybranaZakladka != ZAKLADKA_WYSLIJ) {
+            if (wybranaZakladka < ZAKLADKA_START || wybranaZakladka > ZAKLADKA_NOTATKI) {
                 wybranaZakladka = ZAKLADKA_START;
             }
+            notatkiOdblokowane = savedInstanceState.getBoolean(STAN_NOTATKI_ODBLOKOWANE, false);
             kartaStart.przywrocStan(savedInstanceState);
             kartaPanel.przywrocStan(savedInstanceState);
+            kartaZapytaj.przywrocStan(savedInstanceState);
+            if (notatkiOdblokowane) {
+                kartaNotatki.przywrocStan(savedInstanceState);
+            }
         } else {
             poleSerwer.setText(Konfig.pobierzSerwer(this));
         }
@@ -132,6 +199,14 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
                     @Override
                     public void onClick(View v) {
                         uruchomWysylke();
+                    }
+                });
+
+        przyciskOdblokujNotatki.setOnClickListener(
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        uruchomOdblokowanieNotatek();
                     }
                 });
 
@@ -159,6 +234,22 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
                     }
                 });
 
+        zakladkaZapytaj.setOnClickListener(
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        przelaczZakladke(ZAKLADKA_ZAPYTAJ);
+                    }
+                });
+
+        zakladkaNotatki.setOnClickListener(
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        przelaczZakladke(ZAKLADKA_NOTATKI);
+                    }
+                });
+
         zastosujWidokZakladki();
     }
 
@@ -173,6 +264,12 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
         super.onResume();
         kartaStart.naWznowienieAktywnosci();
         kartaPanel.naWznowienieAktywnosci();
+        kartaZapytaj.naWznowienieAktywnosci();
+        if (notatkiOdblokowane) {
+            kartaNotatki.naWznowienieAktywnosci();
+        } else if (wybranaZakladka == ZAKLADKA_NOTATKI) {
+            zaktualizujEkranBlokadyNotatek();
+        }
     }
 
     @Override
@@ -181,21 +278,34 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
         zapiszSerwerZFormularza();
         kartaStart.naPauzeAktywnosci();
         kartaPanel.naPauzeAktywnosci();
+        kartaZapytaj.naPauzeAktywnosci();
+        kartaNotatki.naPauzeAktywnosci();
     }
 
     @Override
     protected void onStop() {
         super.onStop();
         WysylkaManager.odlacz(zgloszenieId, this);
+        // Blokada wraca po zejściu aplikacji w tło, ale nie przy obrocie ekranu ani oknie biometrii/PIN.
+        if (!isChangingConfigurations() && !promptBiometriiAktywny) {
+            zablokujNotatki(false);
+        }
     }
 
     @Override
     protected void onDestroy() {
+        anulujPromptBiometrii();
         if (kartaStart != null) {
             kartaStart.zniszcz();
         }
         if (kartaPanel != null) {
             kartaPanel.zniszcz();
+        }
+        if (kartaZapytaj != null) {
+            kartaZapytaj.zniszcz();
+        }
+        if (kartaNotatki != null) {
+            kartaNotatki.zniszcz();
         }
         super.onDestroy();
     }
@@ -205,11 +315,19 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
         super.onSaveInstanceState(outState);
         outState.putString(STAN_ZGLOSZENIE_ID, zgloszenieId);
         outState.putInt(STAN_ZAKLADKA, wybranaZakladka);
+        boolean zachowajOdblokowanie = notatkiOdblokowane && isChangingConfigurations();
+        outState.putBoolean(STAN_NOTATKI_ODBLOKOWANE, zachowajOdblokowanie);
         if (kartaStart != null) {
             kartaStart.zapiszStan(outState);
         }
         if (kartaPanel != null) {
             kartaPanel.zapiszStan(outState);
+        }
+        if (kartaZapytaj != null) {
+            kartaZapytaj.zapiszStan(outState);
+        }
+        if (kartaNotatki != null && zachowajOdblokowanie) {
+            kartaNotatki.zapiszStan(outState);
         }
     }
 
@@ -220,6 +338,17 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
             return;
         }
         if (wybranaZakladka == ZAKLADKA_PANEL && kartaPanel != null && kartaPanel.obsluzWstecz()) {
+            return;
+        }
+        if (wybranaZakladka == ZAKLADKA_ZAPYTAJ
+                && kartaZapytaj != null
+                && kartaZapytaj.obsluzWstecz()) {
+            return;
+        }
+        if (wybranaZakladka == ZAKLADKA_NOTATKI
+                && notatkiOdblokowane
+                && kartaNotatki != null
+                && kartaNotatki.obsluzWstecz()) {
             return;
         }
         super.onBackPressed();
@@ -266,14 +395,32 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
             zapiszSerwerZFormularza();
             ukryjKlawiature();
         }
+        if (wybranaZakladka == ZAKLADKA_NOTATKI) {
+            anulujPromptBiometrii();
+        }
         wybranaZakladka = zakladka;
         zastosujWidokZakladki();
+        if (wybranaZakladka == ZAKLADKA_NOTATKI && !notatkiOdblokowane) {
+            uruchomOdblokowanieNotatek();
+        }
+    }
+
+    private void zaktualizujFlageSecure() {
+        if (wybranaZakladka == ZAKLADKA_NOTATKI) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        }
     }
 
     private void zastosujWidokZakladki() {
         boolean startAktywny = wybranaZakladka == ZAKLADKA_START;
         boolean panelAktywny = wybranaZakladka == ZAKLADKA_PANEL;
         boolean wyslijAktywny = wybranaZakladka == ZAKLADKA_WYSLIJ;
+        boolean zapytajAktywny = wybranaZakladka == ZAKLADKA_ZAPYTAJ;
+        boolean notatkiAktywne = wybranaZakladka == ZAKLADKA_NOTATKI;
+
+        zaktualizujFlageSecure();
 
         String adresSerwera = Konfig.pobierzSerwer(this);
         if (!startAktywny) {
@@ -285,18 +432,191 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
         if (!wyslijAktywny) {
             kontenerWyslij.setVisibility(View.GONE);
         }
+        if (!zapytajAktywny) {
+            kartaZapytaj.ustawAktywna(false, adresSerwera);
+        }
+        if (!notatkiAktywne || !notatkiOdblokowane) {
+            kartaNotatki.ustawAktywna(false, adresSerwera);
+        }
+        if (!notatkiAktywne) {
+            kontenerNotatki.setVisibility(View.GONE);
+        }
 
         if (startAktywny) {
             kartaStart.ustawAktywna(true, adresSerwera);
         } else if (panelAktywny) {
             kartaPanel.ustawAktywna(true, adresSerwera);
-        } else {
+        } else if (wyslijAktywny) {
             kontenerWyslij.setVisibility(View.VISIBLE);
+        } else if (zapytajAktywny) {
+            kartaZapytaj.ustawAktywna(true, adresSerwera);
+        } else if (notatkiAktywne) {
+            kontenerNotatki.setVisibility(View.VISIBLE);
+            if (notatkiOdblokowane) {
+                blokadaNotatek.setVisibility(View.GONE);
+                kartaNotatki.ustawAktywna(true, adresSerwera);
+            } else {
+                zaktualizujEkranBlokadyNotatek();
+                blokadaNotatek.setVisibility(View.VISIBLE);
+            }
         }
 
         ustawStylZakladki(zakladkaStart, wskaznikStart, etykietaStart, startAktywny);
         ustawStylZakladki(zakladkaPanel, wskaznikPanel, etykietaPanel, panelAktywny);
         ustawStylZakladki(zakladkaWyslij, wskaznikWyslij, etykietaWyslij, wyslijAktywny);
+        ustawStylZakladki(zakladkaZapytaj, wskaznikZapytaj, etykietaZapytaj, zapytajAktywny);
+        ustawStylZakladki(zakladkaNotatki, wskaznikNotatki, etykietaNotatki, notatkiAktywne);
+    }
+
+    private void zaktualizujEkranBlokadyNotatek() {
+        if (!maBlokadeUrzadzenia()) {
+            tekstBlokadyNotatek.setText(R.string.blokada_notatek_brak_zabezpieczen);
+            przyciskOdblokujNotatki.setVisibility(View.GONE);
+            return;
+        }
+        przyciskOdblokujNotatki.setVisibility(View.VISIBLE);
+        if (komunikatBlokadyNotatek != null && !komunikatBlokadyNotatek.isEmpty()) {
+            tekstBlokadyNotatek.setText(komunikatBlokadyNotatek);
+        } else {
+            tekstBlokadyNotatek.setText(R.string.blokada_notatek_opis);
+        }
+    }
+
+    private boolean maBlokadeUrzadzenia() {
+        KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        if (km == null || !km.isDeviceSecure()) {
+            return false;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            BiometricManager bm = getSystemService(BiometricManager.class);
+            if (bm != null) {
+                int stan =
+                        bm.canAuthenticate(
+                                BiometricManager.Authenticators.BIOMETRIC_WEAK
+                                        | BiometricManager.Authenticators.DEVICE_CREDENTIAL);
+                return stan == BiometricManager.BIOMETRIC_SUCCESS;
+            }
+        }
+        return true;
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void ustawDeviceCredentialApi29(BiometricPrompt.Builder builder) {
+        builder.setDeviceCredentialAllowed(true);
+    }
+
+    private void uruchomOdblokowanieNotatek() {
+        if (notatkiOdblokowane || promptBiometriiAktywny || isFinishing() || isDestroyed()) {
+            return;
+        }
+        if (!maBlokadeUrzadzenia()) {
+            komunikatBlokadyNotatek = getString(R.string.blokada_notatek_brak_zabezpieczen);
+            zaktualizujEkranBlokadyNotatek();
+            return;
+        }
+
+        komunikatBlokadyNotatek = null;
+        zaktualizujEkranBlokadyNotatek();
+
+        BiometricPrompt.Builder builder =
+                new BiometricPrompt.Builder(this)
+                        .setTitle(getString(R.string.biometria_tytul))
+                        .setSubtitle(getString(R.string.biometria_podtytul));
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            builder.setAllowedAuthenticators(
+                    BiometricManager.Authenticators.BIOMETRIC_WEAK
+                            | BiometricManager.Authenticators.DEVICE_CREDENTIAL);
+        } else {
+            ustawDeviceCredentialApi29(builder);
+        }
+
+        CancellationSignal sygnal = new CancellationSignal();
+        sygnalBiometrii = sygnal;
+        promptBiometriiAktywny = true;
+
+        try {
+            BiometricPrompt prompt = builder.build();
+            prompt.authenticate(
+                    sygnal,
+                    getMainExecutor(),
+                    new BiometricPrompt.AuthenticationCallback() {
+                        @Override
+                        public void onAuthenticationSucceeded(
+                                BiometricPrompt.AuthenticationResult result) {
+                            promptBiometriiAktywny = false;
+                            if (sygnalBiometrii == sygnal) {
+                                sygnalBiometrii = null;
+                            }
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+                            notatkiOdblokowane = true;
+                            komunikatBlokadyNotatek = null;
+                            if (wybranaZakladka == ZAKLADKA_NOTATKI) {
+                                zastosujWidokZakladki();
+                            }
+                        }
+
+                        @Override
+                        public void onAuthenticationError(int errorCode, CharSequence errString) {
+                            promptBiometriiAktywny = false;
+                            if (sygnalBiometrii == sygnal) {
+                                sygnalBiometrii = null;
+                            }
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+                            notatkiOdblokowane = false;
+                            if (errorCode == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED
+                                    || errorCode == BiometricPrompt.BIOMETRIC_ERROR_CANCELED) {
+                                komunikatBlokadyNotatek =
+                                        getString(R.string.blokada_notatek_anulowano);
+                            } else if (errString != null && errString.length() > 0) {
+                                komunikatBlokadyNotatek = errString.toString();
+                            } else {
+                                komunikatBlokadyNotatek =
+                                        getString(R.string.blokada_notatek_anulowano);
+                            }
+                            if (wybranaZakladka == ZAKLADKA_NOTATKI) {
+                                zaktualizujEkranBlokadyNotatek();
+                                blokadaNotatek.setVisibility(View.VISIBLE);
+                            }
+                        }
+                    });
+        } catch (RuntimeException exc) {
+            promptBiometriiAktywny = false;
+            sygnalBiometrii = null;
+            notatkiOdblokowane = false;
+            komunikatBlokadyNotatek = getString(R.string.blokada_notatek_brak_zabezpieczen);
+            zaktualizujEkranBlokadyNotatek();
+        }
+    }
+
+    private void anulujPromptBiometrii() {
+        if (sygnalBiometrii != null) {
+            CancellationSignal s = sygnalBiometrii;
+            sygnalBiometrii = null;
+            promptBiometriiAktywny = false;
+            s.cancel();
+        } else {
+            promptBiometriiAktywny = false;
+        }
+    }
+
+    private void zablokujNotatki(boolean anulujPrompt) {
+        if (anulujPrompt) {
+            anulujPromptBiometrii();
+        }
+        notatkiOdblokowane = false;
+        komunikatBlokadyNotatek = null;
+        if (kartaNotatki != null) {
+            kartaNotatki.ustawAktywna(false, Konfig.pobierzSerwer(this));
+        }
+        if (wybranaZakladka == ZAKLADKA_NOTATKI && blokadaNotatek != null) {
+            zaktualizujEkranBlokadyNotatek();
+            blokadaNotatek.setVisibility(View.VISIBLE);
+        }
     }
 
     private void ustawStylZakladki(

@@ -345,6 +345,13 @@ class Skrzynka(commands.Cog):
             apk_path=self.db_path.parent / "skrzynka.apk",
             kafelki_path=self.db_path.parent / "kafelki.json",
             panel_url=cfg_celow.panel_url,
+            nc_url=cfg_celow.nc_url,
+            nc_user=cfg_celow.nc_user,
+            nc_pass=cfg_celow.nc_pass,
+            pamiec_url=cfg_celow.pamiec_url,
+            pamiec_token=cfg_celow.pamiec_token,
+            ollama_url=cfg_silnika.ollama_url,
+            ollama_model=cfg_silnika.ollama_model,
         )
         self.cele: Cele | None = None
         self.silnik: Silnik | None = None
@@ -736,6 +743,13 @@ async def setup(bot: commands.Bot) -> None:
         kafelki_path=db_parent / "kafelki.json",
         panel_url=panel_url,
         panel_token=panel_token,
+        nc_url=nc_url,
+        nc_user=nc_user,
+        nc_pass=nc_pass,
+        pamiec_url=pamiec_url,
+        pamiec_token=pamiec_token,
+        ollama_url=ollama_url,
+        ollama_model=ollama_model,
     )
 
     bot.add_dynamic_items(PrzyciskCofnij, PrzyciskWyboru, PrzyciskFilmu)

@@ -1,0 +1,1022 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Jarvis — Notatki</title>
+<style>
+  :root {
+    --tlo: #f4f6f9;
+    --karta: #ffffff;
+    --karta-druga: #f0f3f7;
+    --tekst: #161b22;
+    --przyg: #5c6673;
+    --ramka: #dde3ec;
+    --akcent: #1f6feb;
+    --akcent-tlo: #eaf2ff;
+    --ok: #1a8f4c;
+    --ok-tlo: #e7f6ed;
+    --uwaga: #b97500;
+    --uwaga-tlo: #fff5e0;
+    --zle: #c9332b;
+    --zle-tlo: #fdeceb;
+    --cien: 0 1px 3px rgba(15, 23, 42, 0.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --tlo: #0e1217;
+      --karta: #171d26;
+      --karta-druga: #1f2733;
+      --tekst: #eef2f7;
+      --przyg: #95a2b3;
+      --ramka: #293342;
+      --akcent: #58a6ff;
+      --akcent-tlo: #182940;
+      --ok: #3cd070;
+      --ok-tlo: #132c1e;
+      --uwaga: #e3a73b;
+      --uwaga-tlo: #2e2412;
+      --zle: #f1675f;
+      --zle-tlo: #321818;
+      --cien: 0 1px 4px rgba(0, 0, 0, 0.35);
+    }
+  }
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--tlo);
+    color: var(--tekst);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 15px;
+    line-height: 1.45;
+  }
+  body {
+    padding: 12px 14px 28px;
+    max-width: 560px;
+    margin: 0 auto;
+  }
+  [hidden] {
+    display: none !important;
+  }
+  .naglowek {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .naglowek h1 {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .naglowek-akcje {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .przycisk {
+    appearance: none;
+    border: 1px solid var(--ramka);
+    background: var(--karta);
+    color: var(--tekst);
+    border-radius: 10px;
+    min-height: 40px;
+    padding: 8px 13px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .przycisk.glowny {
+    background: var(--akcent);
+    border-color: var(--akcent);
+    color: #ffffff;
+  }
+  .przycisk-ikona {
+    appearance: none;
+    border: 1px solid var(--ramka);
+    background: var(--karta);
+    color: var(--tekst);
+    border-radius: 10px;
+    min-width: 40px;
+    min-height: 40px;
+    font-size: 17px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .przycisk:disabled, .przycisk-ikona:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .przycisk:active:not(:disabled), .przycisk-ikona:active:not(:disabled) {
+    opacity: 0.72;
+  }
+  .szukaj-wiersz {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--karta);
+    border: 1px solid var(--ramka);
+    border-radius: 12px;
+    padding: 4px 8px;
+    margin-bottom: 12px;
+    box-shadow: var(--cien);
+  }
+  .szukaj-pole {
+    flex: 1 1 auto;
+    border: none;
+    background: transparent;
+    color: var(--tekst);
+    font: inherit;
+    font-size: 15px;
+    min-height: 36px;
+    padding: 4px;
+    outline: none;
+  }
+  .szukaj-pole::placeholder {
+    color: var(--przyg);
+  }
+  .szukaj-wyczysc {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--przyg);
+    font-size: 16px;
+    min-width: 32px;
+    min-height: 32px;
+    cursor: pointer;
+  }
+  .baner {
+    border-radius: 12px;
+    padding: 11px 12px;
+    margin-bottom: 12px;
+    font-size: 14px;
+  }
+  .baner.blad {
+    background: var(--zle-tlo);
+    color: var(--zle);
+    border: 1px solid var(--zle);
+  }
+  .baner.uwaga {
+    background: var(--uwaga-tlo);
+    color: var(--uwaga);
+    border: 1px solid var(--uwaga);
+  }
+  .baner.ok {
+    background: var(--ok-tlo);
+    color: var(--ok);
+    border: 1px solid var(--ok);
+  }
+  .baner-akcje {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 9px;
+  }
+  .baner-info {
+    margin-top: 8px;
+    font-size: 13px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: var(--akcent-tlo);
+    color: var(--akcent);
+  }
+  .baner-info.blad {
+    background: var(--karta);
+    color: var(--zle);
+  }
+  .karta {
+    background: var(--karta);
+    border: 1px solid var(--ramka);
+    border-radius: 14px;
+    padding: 14px;
+    margin-bottom: 12px;
+    box-shadow: var(--cien);
+  }
+  .lista-notatek {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .pozycja {
+    display: block;
+    width: 100%;
+    text-align: left;
+    appearance: none;
+    background: var(--karta);
+    border: 1px solid var(--ramka);
+    border-radius: 13px;
+    padding: 12px 13px;
+    color: var(--tekst);
+    cursor: pointer;
+    box-shadow: var(--cien);
+  }
+  .pozycja:active {
+    opacity: 0.78;
+  }
+  .pozycja-tytul {
+    font-size: 15px;
+    font-weight: 600;
+    word-break: break-word;
+  }
+  .pozycja-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--przyg);
+  }
+  .etykieta {
+    font-size: 11px;
+    font-weight: 600;
+    border-radius: 999px;
+    padding: 2px 8px;
+    background: var(--uwaga-tlo);
+    color: var(--uwaga);
+  }
+  .pozycja-fragment {
+    margin-top: 6px;
+    font-size: 13px;
+    color: var(--przyg);
+    word-break: break-word;
+  }
+  .pusto {
+    text-align: center;
+    color: var(--przyg);
+    padding: 28px 12px;
+    font-size: 14px;
+  }
+  .podglad-nazwa {
+    font-size: 16px;
+    font-weight: 700;
+    word-break: break-word;
+    margin-bottom: 4px;
+  }
+  .podglad-meta {
+    font-size: 12px;
+    color: var(--przyg);
+    margin-bottom: 12px;
+  }
+  .podglad-tresc {
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-family: inherit;
+    font-size: 15px;
+    line-height: 1.5;
+    margin: 0;
+  }
+  .pole-etykieta {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--przyg);
+    margin-bottom: 6px;
+  }
+  .pole-tekst {
+    width: 100%;
+    border: 1px solid var(--ramka);
+    border-radius: 10px;
+    background: var(--karta-druga);
+    color: var(--tekst);
+    font: inherit;
+    font-size: 15px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    outline: none;
+  }
+  .pole-tekst:focus {
+    border-color: var(--akcent);
+  }
+  .edytor-tresc {
+    width: 100%;
+    min-height: 54vh;
+    border: 1px solid var(--ramka);
+    border-radius: 10px;
+    background: var(--karta-druga);
+    color: var(--tekst);
+    font: inherit;
+    font-size: 15px;
+    line-height: 1.5;
+    padding: 11px 12px;
+    resize: vertical;
+    outline: none;
+  }
+  .edytor-tresc:focus {
+    border-color: var(--akcent);
+  }
+  .edytor-podpis {
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--przyg);
+  }
+</style>
+</head>
+<body>
+  <div id="baner-sukces" class="baner ok" hidden></div>
+
+  <div id="baner-szkic" class="baner uwaga" hidden>
+    <div id="baner-szkic-tekst"></div>
+    <div class="baner-akcje">
+      <button id="btn-przywroc-szkic" class="przycisk glowny" type="button">Przywróć szkic</button>
+      <button id="btn-odrzuc-szkic" class="przycisk" type="button">Odrzuć</button>
+    </div>
+  </div>
+
+  <div id="baner-blad" class="baner blad" hidden>
+    <div id="baner-blad-tekst"></div>
+    <div class="baner-akcje">
+      <button id="btn-obudz" class="przycisk glowny" type="button" hidden>Obudź serwer</button>
+      <button id="btn-ponow" class="przycisk" type="button" hidden>Ponów</button>
+      <button id="btn-pobierz-nowa" class="przycisk" type="button" hidden>Pobierz aktualną wersję</button>
+      <button id="btn-kopiuj-tekst" class="przycisk" type="button" hidden>Skopiuj mój tekst</button>
+    </div>
+    <div id="baner-wake-info" class="baner-info" hidden></div>
+  </div>
+
+  <section id="widok-lista">
+    <header class="naglowek">
+      <h1>Notatki</h1>
+      <div class="naglowek-akcje">
+        <button id="btn-nowa" class="przycisk glowny" type="button">+ Nowa</button>
+        <button id="btn-odswiez" class="przycisk-ikona" type="button" aria-label="Odśwież">↻</button>
+      </div>
+    </header>
+
+    <div class="szukaj-wiersz">
+      <input id="pole-szukaj" class="szukaj-pole" type="search" placeholder="Szukaj po nazwie i treści…" aria-label="Szukaj notatek">
+      <button id="btn-szukaj-wyczysc" class="szukaj-wyczysc" type="button" aria-label="Wyczyść wyszukiwanie" hidden>✕</button>
+    </div>
+
+    <div id="lista-kontener" class="lista-notatek"></div>
+  </section>
+
+  <section id="widok-podglad" hidden>
+    <header class="naglowek">
+      <button id="btn-podglad-wroc" class="przycisk" type="button">← Lista</button>
+      <button id="btn-edytuj" class="przycisk glowny" type="button">Edytuj</button>
+    </header>
+    <div class="karta">
+      <div id="podglad-nazwa" class="podglad-nazwa"></div>
+      <div id="podglad-meta" class="podglad-meta"></div>
+      <div id="podglad-tresc" class="podglad-tresc"></div>
+    </div>
+  </section>
+
+  <section id="widok-edytor" hidden>
+    <header class="naglowek">
+      <button id="btn-edytor-wroc" class="przycisk" type="button">← Wróć</button>
+      <button id="btn-zapisz" class="przycisk glowny" type="button">Zapisz</button>
+    </header>
+    <div class="karta">
+      <div id="edytor-blok-tytul">
+        <label class="pole-etykieta" for="edytor-tytul">Tytuł</label>
+        <input id="edytor-tytul" class="pole-tekst" type="text" placeholder="Tytuł notatki…">
+      </div>
+      <div id="edytor-blok-nazwa" hidden>
+        <div class="pole-etykieta">Plik</div>
+        <div id="edytor-nazwa" class="podglad-nazwa"></div>
+      </div>
+      <label class="pole-etykieta" for="edytor-tresc">Treść</label>
+      <textarea id="edytor-tresc" class="edytor-tresc" placeholder="Wpisz treść notatki…"></textarea>
+      <div id="edytor-podpis" class="edytor-podpis"></div>
+    </div>
+  </section>
+
+<script>
+"use strict";
+(function () {
+  const KLUCZ_SZKIC = "jarvis_notatki_szkic_v1";
+  const LIMIT_BAJTOW = 200 * 1024;
+  const el = (id) => document.getElementById(id);
+
+  const widokLista = el("widok-lista");
+  const widokPodglad = el("widok-podglad");
+  const widokEdytor = el("widok-edytor");
+  const listaKontener = el("lista-kontener");
+  const poleSzukaj = el("pole-szukaj");
+  const btnSzukajWyczysc = el("btn-szukaj-wyczysc");
+
+  const banerSukces = el("baner-sukces");
+  const banerSzkic = el("baner-szkic");
+  const banerSzkicTekst = el("baner-szkic-tekst");
+  const banerBlad = el("baner-blad");
+  const banerBladTekst = el("baner-blad-tekst");
+  const btnObudz = el("btn-obudz");
+  const btnPonow = el("btn-ponow");
+  const btnPobierzNowa = el("btn-pobierz-nowa");
+  const btnKopiujTekst = el("btn-kopiuj-tekst");
+  const banerWakeInfo = el("baner-wake-info");
+
+  const edytorBlokTytul = el("edytor-blok-tytul");
+  const edytorBlokNazwa = el("edytor-blok-nazwa");
+  const edytorTytul = el("edytor-tytul");
+  const edytorNazwa = el("edytor-nazwa");
+  const edytorTresc = el("edytor-tresc");
+  const edytorPodpis = el("edytor-podpis");
+  const btnZapisz = el("btn-zapisz");
+
+  let aktualnyWidok = "lista";
+  let biezacaNotatka = null; // { nazwa, tresc, etag, rozmiar }
+  let trybEdytora = "nowa"; // "nowa" | "edycja"
+  let oryginalTytul = "";
+  let oryginalTresc = "";
+  let edytorNazwaPliku = "";
+  let edytorEtag = "";
+
+  let zapisWTrakcie = false;
+  let budzenieWTrakcie = false;
+  let ostatniaAkcjaPonow = null;
+  let timerSzukaj = 0;
+  let timerSukces = 0;
+  let licznikZapytanListy = 0;
+
+  function utworz(tag, klasa, tekst) {
+    const node = document.createElement(tag);
+    if (klasa) node.className = klasa;
+    if (tekst !== undefined && tekst !== null) node.textContent = String(tekst);
+    return node;
+  }
+
+  function formatujRozmiar(bajty) {
+    if (typeof bajty !== "number" || !Number.isFinite(bajty) || bajty < 0) return "";
+    if (bajty < 1024) return bajty + " B";
+    return (bajty / 1024).toFixed(1).replace(".", ",") + " kB";
+  }
+
+  function formatujDate(iso) {
+    if (!iso || typeof iso !== "string") return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    const dwa = (n) => String(n).padStart(2, "0");
+    return (
+      dwa(d.getDate()) + "." + dwa(d.getMonth() + 1) + "." + d.getFullYear() +
+      " " + dwa(d.getHours()) + ":" + dwa(d.getMinutes())
+    );
+  }
+
+  function pokazSukces(tekst) {
+    banerSukces.textContent = tekst;
+    banerSukces.hidden = false;
+    clearTimeout(timerSukces);
+    timerSukces = setTimeout(function () {
+      banerSukces.hidden = true;
+    }, 4500);
+  }
+
+  function ukryjBlad() {
+    banerBlad.hidden = true;
+    banerBladTekst.textContent = "";
+    btnObudz.hidden = true;
+    btnPonow.hidden = true;
+    btnPobierzNowa.hidden = true;
+    btnKopiujTekst.hidden = true;
+    banerWakeInfo.hidden = true;
+    banerWakeInfo.textContent = "";
+    ostatniaAkcjaPonow = null;
+  }
+
+  function pokazBlad(komunikat, opcje) {
+    const o = opcje || {};
+    banerBladTekst.textContent = komunikat;
+    btnObudz.hidden = !o.niedostepny;
+    btnPonow.hidden = !o.ponow;
+    btnPobierzNowa.hidden = !o.konflikt;
+    btnKopiujTekst.hidden = !o.konflikt;
+    banerWakeInfo.hidden = true;
+    banerWakeInfo.textContent = "";
+    ostatniaAkcjaPonow = o.ponow || null;
+    banerBlad.hidden = false;
+  }
+
+  function pokazWakeInfo(tekst, czyBlad) {
+    banerWakeInfo.textContent = tekst;
+    banerWakeInfo.className = "baner-info" + (czyBlad ? " blad" : "");
+    banerWakeInfo.hidden = false;
+  }
+
+  function wczytajSzkic() {
+    try {
+      const surowy = localStorage.getItem(KLUCZ_SZKIC);
+      if (!surowy) return null;
+      const d = JSON.parse(surowy);
+      if (!d || (d.tryb !== "nowa" && d.tryb !== "edycja")) return null;
+      return d;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function usunSzkic() {
+    try {
+      localStorage.removeItem(KLUCZ_SZKIC);
+    } catch (_) {}
+    odswiezBanerSzkicu();
+  }
+
+  function czyBrudnyEdytor() {
+    if (aktualnyWidok !== "edytor") return false;
+    if (trybEdytora === "nowa") {
+      return edytorTytul.value.trim() !== "" || edytorTresc.value.trim() !== "";
+    }
+    return edytorTresc.value !== oryginalTresc;
+  }
+
+  function zapiszSzkicZEdytora() {
+    if (aktualnyWidok !== "edytor") return;
+    if (!czyBrudnyEdytor()) {
+      usunSzkic();
+      edytorPodpis.textContent = "";
+      return;
+    }
+    const szkic = {
+      tryb: trybEdytora,
+      nazwa: edytorNazwaPliku,
+      tytul: edytorTytul.value,
+      tresc: edytorTresc.value,
+      oryginalTresc: oryginalTresc,
+      etag: edytorEtag,
+      ts: Date.now()
+    };
+    try {
+      localStorage.setItem(KLUCZ_SZKIC, JSON.stringify(szkic));
+      edytorPodpis.textContent = "Niezapisany szkic zapisany lokalnie.";
+    } catch (_) {
+      edytorPodpis.textContent = "Masz niezapisane zmiany.";
+    }
+  }
+
+  function odswiezBanerSzkicu() {
+    if (aktualnyWidok === "edytor") {
+      banerSzkic.hidden = true;
+      return;
+    }
+    const szkic = wczytajSzkic();
+    if (!szkic) {
+      banerSzkic.hidden = true;
+      return;
+    }
+    const opis =
+      szkic.tryb === "edycja" && szkic.nazwa
+        ? "Masz niezapisany szkic edycji: " + szkic.nazwa
+        : "Masz niezapisany szkic nowej notatki" + (szkic.tytul ? " („" + szkic.tytul.trim() + "”)" : "") + ".";
+    banerSzkicTekst.textContent = opis;
+    banerSzkic.hidden = false;
+  }
+
+  function pokazWidok(widok) {
+    aktualnyWidok = widok;
+    widokLista.hidden = widok !== "lista";
+    widokPodglad.hidden = widok !== "podglad";
+    widokEdytor.hidden = widok !== "edytor";
+    odswiezBanerSzkicu();
+  }
+
+  function otworzEdytorNowa(tytul, tresc) {
+    ukryjBlad();
+    trybEdytora = "nowa";
+    edytorNazwaPliku = "";
+    edytorEtag = "";
+    oryginalTytul = "";
+    oryginalTresc = "";
+    edytorBlokTytul.hidden = false;
+    edytorBlokNazwa.hidden = true;
+    edytorTytul.value = tytul || "";
+    edytorTresc.value = tresc || "";
+    edytorPodpis.textContent = "";
+    pokazWidok("edytor");
+    if (tytul || tresc) {
+      zapiszSzkicZEdytora();
+    }
+  }
+
+  function otworzEdytorEdycja(nazwa, tresc, etag, oryginal) {
+    ukryjBlad();
+    trybEdytora = "edycja";
+    edytorNazwaPliku = nazwa;
+    edytorEtag = etag || "";
+    oryginalTytul = "";
+    oryginalTresc = oryginal !== undefined ? oryginal : tresc;
+    edytorBlokTytul.hidden = true;
+    edytorBlokNazwa.hidden = false;
+    edytorNazwa.textContent = nazwa;
+    edytorTresc.value = tresc;
+    edytorPodpis.textContent = "";
+    pokazWidok("edytor");
+    if (tresc !== oryginalTresc) {
+      zapiszSzkicZEdytora();
+    }
+  }
+
+  function renderujListe(notatki, q) {
+    listaKontener.replaceChildren();
+    if (!Array.isArray(notatki) || notatki.length === 0) {
+      const tekst = q ? "Brak notatek pasujących do „" + q + "”." : "Brak notatek w folderze Skrzynka.";
+      listaKontener.appendChild(utworz("div", "pusto", tekst));
+      return;
+    }
+
+    for (const n of notatki) {
+      if (!n || typeof n !== "object" || !n.nazwa) continue;
+      const btn = utworz("button", "pozycja");
+      btn.type = "button";
+      btn.appendChild(utworz("div", "pozycja-tytul", n.nazwa));
+
+      const meta = utworz("div", "pozycja-meta");
+      const dataStr = formatujDate(n.zmodyfikowano);
+      if (dataStr) meta.appendChild(utworz("span", "", dataStr));
+      const rozmStr = formatujRozmiar(n.rozmiar);
+      if (rozmStr) meta.appendChild(utworz("span", "", rozmStr));
+      if (n.za_duza) {
+        meta.appendChild(utworz("span", "etykieta", "Za duży (>200 kB)"));
+      }
+      if (meta.childNodes.length > 0) {
+        btn.appendChild(meta);
+      }
+      if (n.fragment) {
+        btn.appendChild(utworz("div", "pozycja-fragment", n.fragment));
+      }
+
+      btn.addEventListener("click", function () {
+        if (n.za_duza) {
+          pokazBlad("Plik „" + n.nazwa + "” przekracza limit 200 kB — jest widoczny tylko na liście.", {});
+          return;
+        }
+        otworzPodglad(n.nazwa);
+      });
+      listaKontener.appendChild(btn);
+    }
+  }
+
+  async function pobierzListe(q) {
+    const nr = ++licznikZapytanListy;
+    const fraza = (q !== undefined ? q : poleSzukaj.value).trim();
+    ukryjBlad();
+    listaKontener.replaceChildren(utworz("div", "pusto", fraza ? "Szukam…" : "Wczytuję notatki…"));
+
+    try {
+      const url = fraza ? "/notatki/api?q=" + encodeURIComponent(fraza) : "/notatki/api";
+      const resp = await fetch(url, { cache: "no-store" });
+      if (nr !== licznikZapytanListy) return;
+
+      let body = null;
+      try {
+        body = await resp.json();
+      } catch (_) {
+        body = null;
+      }
+
+      if (!resp.ok || !body || !body.ok) {
+        const niedostepny = resp.status === 503 || Boolean(body && body.serwer_niedostepny);
+        const blad =
+          (body && body.blad) ||
+          (niedostepny
+            ? "Nextcloud jest niedostępny lub serwer śpi."
+            : "Nie udało się pobrać listy notatek (HTTP " + resp.status + ").");
+        listaKontener.replaceChildren();
+        pokazBlad(blad, {
+          niedostepny: niedostepny,
+          ponow: function () { pobierzListe(fraza); }
+        });
+        return;
+      }
+
+      renderujListe(body.notatki, fraza);
+    } catch (_) {
+      if (nr !== licznikZapytanListy) return;
+      listaKontener.replaceChildren();
+      pokazBlad("Brak połączenia z serwerem Skrzynki.", {
+        niedostepny: true,
+        ponow: function () { pobierzListe(fraza); }
+      });
+    }
+  }
+
+  async function otworzPodglad(nazwa) {
+    ukryjBlad();
+    el("podglad-nazwa").textContent = nazwa;
+    el("podglad-meta").textContent = "Wczytuję…";
+    el("podglad-tresc").textContent = "";
+    el("btn-edytuj").disabled = true;
+    biezacaNotatka = null;
+    pokazWidok("podglad");
+
+    try {
+      const resp = await fetch("/notatki/api/" + encodeURIComponent(nazwa), { cache: "no-store" });
+      let body = null;
+      try {
+        body = await resp.json();
+      } catch (_) {
+        body = null;
+      }
+
+      if (!resp.ok || !body || !body.ok) {
+        const niedostepny = resp.status === 503 || Boolean(body && body.serwer_niedostepny);
+        const blad = (body && body.blad) || ("Nie udało się pobrać notatki (HTTP " + resp.status + ").");
+        el("podglad-meta").textContent = "";
+        pokazBlad(blad, {
+          niedostepny: niedostepny,
+          ponow: function () { otworzPodglad(nazwa); }
+        });
+        return;
+      }
+
+      biezacaNotatka = {
+        nazwa: body.nazwa || nazwa,
+        tresc: String(body.tresc || ""),
+        etag: String(body.etag || ""),
+        rozmiar: typeof body.rozmiar === "number" ? body.rozmiar : 0
+      };
+      el("podglad-nazwa").textContent = biezacaNotatka.nazwa;
+      el("podglad-meta").textContent = formatujRozmiar(biezacaNotatka.rozmiar);
+      el("podglad-tresc").textContent = biezacaNotatka.tresc;
+      el("btn-edytuj").disabled = false;
+    } catch (_) {
+      el("podglad-meta").textContent = "";
+      pokazBlad("Brak połączenia z serwerem Skrzynki.", {
+        niedostepny: true,
+        ponow: function () { otworzPodglad(nazwa); }
+      });
+    }
+  }
+
+  async function zapiszEdytor() {
+    if (zapisWTrakcie) return;
+    ukryjBlad();
+
+    const tresc = edytorTresc.value;
+    const bajty = new TextEncoder().encode(tresc).length;
+    if (bajty > LIMIT_BAJTOW) {
+      pokazBlad("Treść przekracza limit 200 kB.", {});
+      return;
+    }
+
+    if (trybEdytora === "nowa") {
+      const tytul = edytorTytul.value.trim();
+      if (!tytul && !tresc.trim()) {
+        pokazBlad("Wpisz tytuł lub treść notatki.", {});
+        return;
+      }
+    }
+
+    zapisWTrakcie = true;
+    btnZapisz.disabled = true;
+    btnZapisz.textContent = "Zapisuję…";
+
+    try {
+      let resp;
+      if (trybEdytora === "nowa") {
+        resp = await fetch("/notatki/api", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Skrzynka": "1"
+          },
+          body: JSON.stringify({ tytul: edytorTytul.value.trim(), tresc: tresc })
+        });
+      } else {
+        resp = await fetch("/notatki/api/" + encodeURIComponent(edytorNazwaPliku), {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Skrzynka": "1"
+          },
+          body: JSON.stringify({ tresc: tresc, etag: edytorEtag })
+        });
+      }
+
+      let body = null;
+      try {
+        body = await resp.json();
+      } catch (_) {
+        body = null;
+      }
+
+      if (resp.status === 409) {
+        const msg =
+          (body && body.blad) ||
+          "Notatka została zmieniona w międzyczasie. Twój tekst pozostał w edytorze.";
+        zapiszSzkicZEdytora();
+        pokazBlad(msg, { konflikt: trybEdytora === "edycja" });
+        return;
+      }
+
+      if (!resp.ok || !body || !body.ok) {
+        const niedostepny = resp.status === 503 || Boolean(body && body.serwer_niedostepny);
+        const msg =
+          (body && body.blad) ||
+          (niedostepny
+            ? "Nextcloud jest niedostępny lub serwer śpi. Twój szkic jest bezpieczny."
+            : "Nie udało się zapisać notatki (HTTP " + resp.status + ").");
+        zapiszSzkicZEdytora();
+        pokazBlad(msg, {
+          niedostepny: niedostepny,
+          ponow: zapiszEdytor
+        });
+        return;
+      }
+
+      usunSzkic();
+      pokazSukces(trybEdytora === "nowa" ? "Zapisano nową notatkę." : "Zapisano zmiany.");
+      const zapisanaNazwa = body.nazwa || edytorNazwaPliku;
+      if (zapisanaNazwa) {
+        await otworzPodglad(zapisanaNazwa);
+      } else {
+        pokazWidok("lista");
+        pobierzListe();
+      }
+    } catch (_) {
+      zapiszSzkicZEdytora();
+      pokazBlad("Brak połączenia z serwerem Skrzynki. Twój szkic pozostał zapisany lokalnie.", {
+        niedostepny: true,
+        ponow: zapiszEdytor
+      });
+    } finally {
+      zapisWTrakcie = false;
+      btnZapisz.disabled = false;
+      btnZapisz.textContent = "Zapisz";
+    }
+  }
+
+  async function obudzSerwer() {
+    if (budzenieWTrakcie) return;
+    budzenieWTrakcie = true;
+    btnObudz.disabled = true;
+    pokazWakeInfo("Wysyłam sygnał budzenia serwera…", false);
+    try {
+      const resp = await fetch("/start/serwer/wake", {
+        method: "POST",
+        headers: { "X-Skrzynka": "1" }
+      });
+      let body = null;
+      try {
+        body = await resp.json();
+      } catch (_) {
+        body = null;
+      }
+      if (!resp.ok || !body || !body.ok) {
+        const msg = (body && (body.blad || body.error)) || ("Błąd HTTP " + resp.status);
+        pokazWakeInfo("Nie udało się obudzić serwera: " + msg, true);
+      } else {
+        pokazWakeInfo(
+          body.msg || "Wysłano sygnał budzenia. Odczekaj chwilę i naciśnij „Ponów”.",
+          false
+        );
+      }
+    } catch (_) {
+      pokazWakeInfo("Brak połączenia z serwerem Skrzynki.", true);
+    } finally {
+      budzenieWTrakcie = false;
+      btnObudz.disabled = false;
+    }
+  }
+
+  el("btn-nowa").addEventListener("click", function () {
+    const szkic = wczytajSzkic();
+    if (szkic && szkic.tryb === "nowa") {
+      otworzEdytorNowa(szkic.tytul || "", szkic.tresc || "");
+      return;
+    }
+    otworzEdytorNowa("", "");
+  });
+
+  el("btn-odswiez").addEventListener("click", function () {
+    pobierzListe();
+  });
+
+  poleSzukaj.addEventListener("input", function () {
+    btnSzukajWyczysc.hidden = poleSzukaj.value.length === 0;
+    clearTimeout(timerSzukaj);
+    timerSzukaj = setTimeout(function () {
+      pobierzListe();
+    }, 350);
+  });
+
+  poleSzukaj.addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      clearTimeout(timerSzukaj);
+      pobierzListe();
+    }
+  });
+
+  btnSzukajWyczysc.addEventListener("click", function () {
+    poleSzukaj.value = "";
+    btnSzukajWyczysc.hidden = true;
+    clearTimeout(timerSzukaj);
+    pobierzListe("");
+  });
+
+  el("btn-podglad-wroc").addEventListener("click", function () {
+    ukryjBlad();
+    pokazWidok("lista");
+    pobierzListe();
+  });
+
+  el("btn-edytuj").addEventListener("click", function () {
+    if (!biezacaNotatka) return;
+    otworzEdytorEdycja(
+      biezacaNotatka.nazwa,
+      biezacaNotatka.tresc,
+      biezacaNotatka.etag,
+      biezacaNotatka.tresc
+    );
+  });
+
+  el("btn-edytor-wroc").addEventListener("click", function () {
+    if (czyBrudnyEdytor()) {
+      if (!window.confirm("Masz niezapisane zmiany. Na pewno je porzucić?")) {
+        return;
+      }
+      usunSzkic();
+    }
+    ukryjBlad();
+    if (trybEdytora === "edycja" && biezacaNotatka) {
+      pokazWidok("podglad");
+    } else {
+      pokazWidok("lista");
+      pobierzListe();
+    }
+  });
+
+  btnZapisz.addEventListener("click", zapiszEdytor);
+  edytorTytul.addEventListener("input", zapiszSzkicZEdytora);
+  edytorTresc.addEventListener("input", zapiszSzkicZEdytora);
+
+  el("btn-przywroc-szkic").addEventListener("click", function () {
+    const szkic = wczytajSzkic();
+    if (!szkic) {
+      odswiezBanerSzkicu();
+      return;
+    }
+    if (szkic.tryb === "edycja" && szkic.nazwa) {
+      otworzEdytorEdycja(
+        szkic.nazwa,
+        szkic.tresc || "",
+        szkic.etag || "",
+        szkic.oryginalTresc !== undefined ? szkic.oryginalTresc : ""
+      );
+    } else {
+      otworzEdytorNowa(szkic.tytul || "", szkic.tresc || "");
+    }
+  });
+
+  el("btn-odrzuc-szkic").addEventListener("click", function () {
+    if (!window.confirm("Na pewno odrzucić niezapisany szkic?")) return;
+    usunSzkic();
+  });
+
+  btnObudz.addEventListener("click", obudzSerwer);
+  btnPonow.addEventListener("click", function () {
+    if (ostatniaAkcjaPonow) {
+      ostatniaAkcjaPonow();
+    }
+  });
+
+  btnPobierzNowa.addEventListener("click", function () {
+    if (!edytorNazwaPliku) return;
+    if (!window.confirm("Pobranie aktualnej wersji zastąpi tekst w edytorze. Kontynuować?")) {
+      return;
+    }
+    usunSzkic();
+    otworzPodglad(edytorNazwaPliku);
+  });
+
+  btnKopiujTekst.addEventListener("click", function () {
+    const tekst = edytorTresc.value;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(tekst).then(
+        function () { pokazSukces("Skopiowano tekst do schowka."); },
+        function () {
+          edytorTresc.focus();
+          edytorTresc.select();
+        }
+      );
+    } else {
+      edytorTresc.focus();
+      edytorTresc.select();
+    }
+  });
+
+  window.addEventListener("beforeunload", function (ev) {
+    if (czyBrudnyEdytor()) {
+      ev.preventDefault();
+      ev.returnValue = "";
+    }
+  });
+
+  odswiezBanerSzkicu();
+  pobierzListe("");
+})();
+</script>
+</body>
+</html>

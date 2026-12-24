@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 import aiohttp
 from aiohttp import web
 
+from .ekrany import Ekrany
 from .kolejka import Kolejka
 
 log = logging.getLogger(__name__)
@@ -48,6 +49,13 @@ class KonfigSerwera:
     kafelki_path: Path = Path("data/kafelki.json")
     panel_url: str = ""
     panel_token: str = ""
+    nc_url: str = ""
+    nc_user: str = ""
+    nc_pass: str = ""
+    pamiec_url: str = ""
+    pamiec_token: str = ""
+    ollama_url: str = ""
+    ollama_model: str = "qwen3.5:4b"
     limit_bajtow: int = LIMIT_BAJTOW_DOMYSLNY
     limit_tekstu: int = LIMIT_TEKSTU_DOMYSLNY
     max_plikow: int = MAX_PLIKOW_DOMYSLNY
@@ -147,6 +155,11 @@ class SerwerHTTP:
         self._site: web.TCPSite | None = None
         self._blokady_uuid: dict[str, asyncio.Lock] = {}
         self._zadania: set[asyncio.Task[Any]] = set()
+        self.ekrany = Ekrany(
+            cfg=cfg,
+            autoryzacja_ok=self._autoryzacja_ok,
+            pobierz_sesje=self._pobierz_sesje,
+        )
 
     def _pobierz_sesje(self) -> aiohttp.ClientSession:
         if self._zewnetrzna_sesja is not None and not self._zewnetrzna_sesja.closed:
@@ -520,6 +533,7 @@ class SerwerHTTP:
         app.router.add_get("/start", self._start)
         app.router.add_get("/start/stan", self._start_stan)
         app.router.add_post("/start/serwer/{akcja}", self._start_serwer_akcja)
+        self.ekrany.zarejestruj(app)
 
         async def _posprzataj(_app: web.Application) -> None:
             await self._zamknij_wlasna_sesje()

@@ -4,6 +4,8 @@
     <string name="zakladka_start">Start</string>
     <string name="zakladka_panel">Panel</string>
     <string name="zakladka_wyslij">Wyślij</string>
+    <string name="zakladka_zapytaj">Zapytaj</string>
+    <string name="zakladka_notatki">Notatki</string>
     <string name="etykieta_tekst">Treść zgłoszenia</string>
     <string name="podpowiedz_tekst">Wpisz zadanie, notatkę, link lub tytuł filmu…</string>
     <string name="etykieta_serwer">Adres serwera</string>
@@ -18,6 +20,15 @@
     <string name="blad_puste">Wpisz treść albo udostępnij plik.</string>
     <string name="blad_start_polaczenie">Nie można załadować strony Start.\nSprawdź, czy Tailscale jest włączony i czy adres serwera jest poprawny.</string>
     <string name="blad_panel_polaczenie">Nie można załadować strony Panel.\nSprawdź, czy Tailscale jest włączony i czy adres serwera jest poprawny.</string>
+    <string name="blad_zapytaj_polaczenie">Nie można załadować strony Zapytaj.\nSprawdź, czy Tailscale jest włączony i czy adres serwera jest poprawny.</string>
+    <string name="blad_notatki_polaczenie">Nie można załadować strony Notatki.\nSprawdź, czy Tailscale jest włączony i czy adres serwera jest poprawny.</string>
+    <string name="biometria_tytul">Odblokuj Notatki</string>
+    <string name="biometria_podtytul">Potwierdź tożsamość biometrią lub blokadą urządzenia</string>
+    <string name="blokada_notatek_tytul">Notatki są zablokowane</string>
+    <string name="blokada_notatek_opis">Odblokuj biometrią lub blokadą ekranu, aby wyświetlić notatki.</string>
+    <string name="blokada_notatek_anulowano">Odblokowanie anulowane. Naciśnij „Odblokuj”, aby spróbować ponownie.</string>
+    <string name="blokada_notatek_brak_zabezpieczen">Telefon nie ma ustawionej blokady ekranu (PIN, wzór, hasło ani biometria). Ustaw blokadę w ustawieniach Androida, aby otworzyć Notatki.</string>
+    <string name="przycisk_odblokuj">Odblokuj</string>
     <string name="blad_start_adres">Adres serwera musi zaczynać się od https://</string>
     <string name="blad_start_http">Błąd serwera (HTTP %1$d).</string>
     <string name="blad_start_uprawnienia">Brak uprawnień (HTTP %1$d) — sprawdź, czy Tailscale jest włączony.</string>

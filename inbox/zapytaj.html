@@ -1,0 +1,711 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Jarvis — Zapytaj</title>
+<style>
+  :root {
+    --tlo: #f4f6f9;
+    --karta: #ffffff;
+    --karta-druga: #f0f3f7;
+    --tekst: #161b22;
+    --przyg: #5c6673;
+    --ramka: #dde3ec;
+    --akcent: #1f6feb;
+    --akcent-tlo: #eaf2ff;
+    --ok: #1a8f4c;
+    --ok-tlo: #e7f6ed;
+    --uwaga: #b97500;
+    --uwaga-tlo: #fff5e0;
+    --zle: #c9332b;
+    --zle-tlo: #fdeceb;
+    --cien: 0 1px 3px rgba(15, 23, 42, 0.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --tlo: #0e1217;
+      --karta: #171d26;
+      --karta-druga: #1f2733;
+      --tekst: #eef2f7;
+      --przyg: #95a2b3;
+      --ramka: #293342;
+      --akcent: #58a6ff;
+      --akcent-tlo: #182940;
+      --ok: #3cd070;
+      --ok-tlo: #132c1e;
+      --uwaga: #e3a73b;
+      --uwaga-tlo: #2e2412;
+      --zle: #f1675f;
+      --zle-tlo: #321818;
+      --cien: 0 1px 4px rgba(0, 0, 0, 0.35);
+    }
+  }
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--tlo);
+    color: var(--tekst);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 15px;
+    line-height: 1.45;
+  }
+  .uklad {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    max-width: 560px;
+    margin: 0 auto;
+    padding: 12px 14px 12px;
+  }
+  .naglowek {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+    flex: 0 0 auto;
+  }
+  .naglowek h1 {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .przycisk-maly {
+    appearance: none;
+    border: 1px solid var(--ramka);
+    background: var(--karta);
+    color: var(--tekst);
+    border-radius: 10px;
+    min-height: 36px;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .przycisk-maly:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .przycisk-maly:active:not(:disabled) {
+    opacity: 0.72;
+  }
+  .przelacznik {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    background: var(--karta);
+    border: 1px solid var(--ramka);
+    border-radius: 12px;
+    padding: 4px;
+    margin-bottom: 10px;
+    flex: 0 0 auto;
+    box-shadow: var(--cien);
+  }
+  .tryb-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--przyg);
+    border-radius: 9px;
+    min-height: 38px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .tryb-btn.aktywny {
+    background: var(--akcent);
+    color: #ffffff;
+  }
+  .tryb-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .rozmowa {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 4px 0 10px;
+    min-height: 0;
+  }
+  .pusto {
+    margin: auto 0;
+    text-align: center;
+    color: var(--przyg);
+    padding: 24px 12px;
+    font-size: 14px;
+  }
+  .wiadomosc {
+    max-width: 92%;
+    border-radius: 14px;
+    padding: 10px 13px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    box-shadow: var(--cien);
+  }
+  .wiadomosc.user {
+    align-self: flex-end;
+    background: var(--akcent);
+    color: #ffffff;
+    border-bottom-right-radius: 4px;
+  }
+  .wiadomosc.assistant {
+    align-self: flex-start;
+    background: var(--karta);
+    border: 1px solid var(--ramka);
+    color: var(--tekst);
+    border-bottom-left-radius: 4px;
+  }
+  .wiadomosc-meta {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--przyg);
+    margin-bottom: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .zrodla {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--ramka);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .zrodla-naglowek {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--przyg);
+  }
+  .zrodlo-link {
+    color: var(--akcent);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 500;
+    word-break: break-word;
+  }
+  .zrodlo-tekst {
+    color: var(--przyg);
+    font-size: 13px;
+    word-break: break-word;
+  }
+  .myslenie {
+    align-self: flex-start;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--karta);
+    border: 1px solid var(--ramka);
+    border-radius: 14px;
+    padding: 10px 13px;
+    color: var(--przyg);
+    font-size: 14px;
+  }
+  .kropka-puls {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--akcent);
+    animation: puls 1.2s ease-in-out infinite;
+    flex: 0 0 auto;
+  }
+  @keyframes puls {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.25; }
+  }
+  .baner-blad {
+    flex: 0 0 auto;
+    background: var(--zle-tlo);
+    color: var(--zle);
+    border: 1px solid var(--zle);
+    border-radius: 12px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    font-size: 14px;
+  }
+  .baner-blad[hidden], .ukryte[hidden] {
+    display: none;
+  }
+  .baner-akcje {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 9px;
+  }
+  .baner-info {
+    margin-top: 8px;
+    font-size: 13px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: var(--akcent-tlo);
+    color: var(--akcent);
+  }
+  .baner-info.blad {
+    background: var(--karta);
+    color: var(--zle);
+  }
+  .przycisk {
+    appearance: none;
+    border: 1px solid var(--ramka);
+    background: var(--karta);
+    color: var(--tekst);
+    border-radius: 10px;
+    min-height: 40px;
+    padding: 8px 14px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .przycisk.glowny {
+    background: var(--akcent);
+    border-color: var(--akcent);
+    color: #ffffff;
+  }
+  .przycisk:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .przycisk:active:not(:disabled) {
+    opacity: 0.72;
+  }
+  .formularz {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    background: var(--karta);
+    border: 1px solid var(--ramka);
+    border-radius: 14px;
+    padding: 8px;
+    box-shadow: var(--cien);
+  }
+  .pole {
+    flex: 1 1 auto;
+    border: none;
+    background: transparent;
+    color: var(--tekst);
+    font: inherit;
+    font-size: 15px;
+    line-height: 1.4;
+    resize: none;
+    min-height: 38px;
+    max-height: 132px;
+    padding: 6px 4px;
+    outline: none;
+  }
+  .pole::placeholder {
+    color: var(--przyg);
+  }
+  .przycisk-wyslij {
+    flex: 0 0 auto;
+    min-height: 40px;
+    padding: 0 15px;
+  }
+</style>
+</head>
+<body>
+  <div class="uklad">
+    <header class="naglowek">
+      <h1>Zapytaj</h1>
+      <button id="btn-wyczysc" class="przycisk-maly" type="button">Wyczyść</button>
+    </header>
+
+    <div class="przelacznik" role="tablist" aria-label="Tryb odpowiedzi">
+      <button id="tryb-notatki" class="tryb-btn aktywny" type="button" role="tab" aria-selected="true">Z notatek</button>
+      <button id="tryb-ogolne" class="tryb-btn" type="button" role="tab" aria-selected="false">Ogólne</button>
+    </div>
+
+    <main id="rozmowa" class="rozmowa" aria-live="polite"></main>
+
+    <div id="baner-blad" class="baner-blad" hidden>
+      <div id="baner-blad-tekst"></div>
+      <div class="baner-akcje">
+        <button id="btn-obudz" class="przycisk glowny" type="button" hidden>Obudź serwer</button>
+        <button id="btn-ponow" class="przycisk" type="button" hidden>Ponów</button>
+      </div>
+      <div id="baner-wake-info" class="baner-info ukryte" hidden></div>
+    </div>
+
+    <form id="form-pytanie" class="formularz" autocomplete="off">
+      <textarea id="pole-pytanie" class="pole" rows="1" placeholder="Zadaj pytanie…" aria-label="Pytanie"></textarea>
+      <button id="btn-wyslij" class="przycisk glowny przycisk-wyslij" type="submit">Wyślij</button>
+    </form>
+  </div>
+
+<script>
+"use strict";
+(function () {
+  const KLUCZ_HISTORIA = "jarvis_zapytaj_historia_v1";
+  const KLUCZ_TRYB = "jarvis_zapytaj_tryb_v1";
+  const MAX_ZAPISANYCH = 60;
+
+  const el = (id) => document.getElementById(id);
+  const rozmowaEl = el("rozmowa");
+  const poleEl = el("pole-pytanie");
+  const btnWyslij = el("btn-wyslij");
+  const btnWyczysc = el("btn-wyczysc");
+  const btnNotatki = el("tryb-notatki");
+  const btnOgolne = el("tryb-ogolne");
+  const banerBlad = el("baner-blad");
+  const banerTekst = el("baner-blad-tekst");
+  const btnObudz = el("btn-obudz");
+  const btnPonow = el("btn-ponow");
+  const banerWakeInfo = el("baner-wake-info");
+
+  let tryb = "notatki";
+  let historia = [];
+  let wTrakcie = false;
+  let budzenieWTrakcie = false;
+  let startCzas = 0;
+  let timerSekund = 0;
+  let oczekujacePytanie = null;
+  let ostatnieNieudane = null;
+
+  function utworz(tag, klasa, tekst) {
+    const node = document.createElement(tag);
+    if (klasa) node.className = klasa;
+    if (tekst !== undefined && tekst !== null) node.textContent = String(tekst);
+    return node;
+  }
+
+  function czyBezpiecznyUrl(url) {
+    if (typeof url !== "string" || !url) return false;
+    try {
+      const u = new URL(url);
+      return u.protocol === "http:" || u.protocol === "https:";
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function wczytajStan() {
+    try {
+      const zapisanyTryb = localStorage.getItem(KLUCZ_TRYB);
+      if (zapisanyTryb === "notatki" || zapisanyTryb === "ogolne") {
+        tryb = zapisanyTryb;
+      }
+      const surowa = localStorage.getItem(KLUCZ_HISTORIA);
+      if (surowa) {
+        const parsowana = JSON.parse(surowa);
+        if (Array.isArray(parsowana)) {
+          historia = parsowana
+            .filter((w) => w && (w.rola === "user" || w.rola === "assistant") && typeof w.tresc === "string")
+            .slice(-MAX_ZAPISANYCH);
+        }
+      }
+    } catch (_) {
+      historia = [];
+    }
+  }
+
+  function zapiszStan() {
+    try {
+      localStorage.setItem(KLUCZ_TRYB, tryb);
+      localStorage.setItem(KLUCZ_HISTORIA, JSON.stringify(historia.slice(-MAX_ZAPISANYCH)));
+    } catch (_) {
+      // Brak dostępu lub przepełniony localStorage — pomijamy cicho.
+    }
+  }
+
+  function ustawTryb(nowy) {
+    if (wTrakcie) return;
+    tryb = nowy === "ogolne" ? "ogolne" : "notatki";
+    btnNotatki.className = "tryb-btn" + (tryb === "notatki" ? " aktywny" : "");
+    btnOgolne.className = "tryb-btn" + (tryb === "ogolne" ? " aktywny" : "");
+    btnNotatki.setAttribute("aria-selected", tryb === "notatki" ? "true" : "false");
+    btnOgolne.setAttribute("aria-selected", tryb === "ogolne" ? "true" : "false");
+    poleEl.placeholder =
+      tryb === "notatki" ? "Zapytaj o swoje notatki…" : "Zadaj ogólne pytanie…";
+    zapiszStan();
+    if (historia.length === 0 && !wTrakcie) {
+      renderujRozmowe();
+    }
+  }
+
+  function zaktualizujKontrolki() {
+    btnWyslij.disabled = wTrakcie;
+    btnWyczysc.disabled = wTrakcie || historia.length === 0;
+    btnNotatki.disabled = wTrakcie;
+    btnOgolne.disabled = wTrakcie;
+    btnPonow.disabled = wTrakcie;
+    btnObudz.disabled = budzenieWTrakcie;
+    poleEl.disabled = wTrakcie;
+  }
+
+  function ukryjBlad() {
+    banerBlad.hidden = true;
+    banerTekst.textContent = "";
+    btnObudz.hidden = true;
+    btnPonow.hidden = true;
+    banerWakeInfo.hidden = true;
+    banerWakeInfo.textContent = "";
+    ostatnieNieudane = null;
+  }
+
+  function pokazBlad(komunikat, czySerwerNiedostepny, danePonowienia) {
+    banerTekst.textContent = komunikat;
+    ostatnieNieudane = danePonowienia || null;
+    btnObudz.hidden = !czySerwerNiedostepny;
+    btnPonow.hidden = !ostatnieNieudane;
+    banerWakeInfo.hidden = true;
+    banerWakeInfo.textContent = "";
+    banerBlad.hidden = false;
+    zaktualizujKontrolki();
+  }
+
+  function pokazWakeInfo(tekst, czyBlad) {
+    banerWakeInfo.textContent = tekst;
+    banerWakeInfo.className = "baner-info" + (czyBlad ? " blad" : "");
+    banerWakeInfo.hidden = false;
+  }
+
+  function renderujWiadomosc(wpis) {
+    const box = utworz("div", "wiadomosc " + (wpis.rola === "user" ? "user" : "assistant"));
+    if (wpis.rola === "assistant" && wpis.tryb) {
+      box.appendChild(
+        utworz("div", "wiadomosc-meta", wpis.tryb === "notatki" ? "Z notatek" : "Ogólne")
+      );
+    }
+    box.appendChild(utworz("div", "", wpis.tresc));
+
+    if (wpis.rola === "assistant" && Array.isArray(wpis.zrodla) && wpis.zrodla.length > 0) {
+      const zrBox = utworz("div", "zrodla");
+      zrBox.appendChild(utworz("div", "zrodla-naglowek", "Źródła"));
+      for (const z of wpis.zrodla) {
+        if (!z || typeof z !== "object" || !z.nazwa) continue;
+        if (czyBezpiecznyUrl(z.link)) {
+          const a = utworz("a", "zrodlo-link", z.nazwa);
+          a.href = z.link;
+          a.rel = "noopener noreferrer";
+          zrBox.appendChild(a);
+        } else {
+          zrBox.appendChild(utworz("span", "zrodlo-tekst", z.nazwa));
+        }
+      }
+      if (zrBox.childNodes.length > 1) {
+        box.appendChild(zrBox);
+      }
+    }
+    return box;
+  }
+
+  function renderujRozmowe() {
+    rozmowaEl.replaceChildren();
+    if (historia.length === 0 && !wTrakcie) {
+      const opis =
+        tryb === "notatki"
+          ? "Tryb „Z notatek” szuka odpowiedzi w Twoich notatkach na Nextcloudzie."
+          : "Tryb „Ogólne” rozmawia bezpośrednio z lokalnym modelem.";
+      rozmowaEl.appendChild(utworz("div", "pusto", opis));
+      zaktualizujKontrolki();
+      return;
+    }
+
+    for (const wpis of historia) {
+      rozmowaEl.appendChild(renderujWiadomosc(wpis));
+    }
+
+    if (wTrakcie && oczekujacePytanie) {
+      rozmowaEl.appendChild(renderujWiadomosc({ rola: "user", tresc: oczekujacePytanie }));
+      const mysl = utworz("div", "myslenie");
+      mysl.id = "wskaznik-myslenia";
+      mysl.appendChild(utworz("span", "kropka-puls"));
+      const sek = Math.max(0, Math.floor((Date.now() - startCzas) / 1000));
+      const tekst = utworz("span", "", "Myślę… (" + sek + " s)");
+      tekst.id = "licznik-myslenia";
+      mysl.appendChild(tekst);
+      rozmowaEl.appendChild(mysl);
+    }
+
+    rozmowaEl.scrollTop = rozmowaEl.scrollHeight;
+    zaktualizujKontrolki();
+  }
+
+  function dopasujWysokoscPola() {
+    poleEl.style.height = "auto";
+    poleEl.style.height = Math.min(poleEl.scrollHeight, 132) + "px";
+  }
+
+  function historiaDoApi() {
+    return historia
+      .filter((w) => w.rola === "user" || w.rola === "assistant")
+      .slice(-8)
+      .map((w) => ({ rola: w.rola, tresc: w.tresc }));
+  }
+
+  async function wyslijPytanie(pytanieTekst, wybranyTryb) {
+    if (wTrakcie) return;
+    const pytanie = (pytanieTekst || "").trim();
+    if (!pytanie) return;
+
+    const uzytyTryb = wybranyTryb || tryb;
+    if (uzytyTryb === "notatki" && pytanie.length > 1000) {
+      pokazBlad("Pytanie w trybie z notatek może mieć maksymalnie 1000 znaków.", false, null);
+      return;
+    }
+
+    wTrakcie = true;
+    oczekujacePytanie = pytanie;
+    startCzas = Date.now();
+    ukryjBlad();
+    renderujRozmowe();
+
+    clearInterval(timerSekund);
+    timerSekund = setInterval(function () {
+      const licznik = el("licznik-myslenia");
+      if (licznik) {
+        const sek = Math.max(0, Math.floor((Date.now() - startCzas) / 1000));
+        licznik.textContent = "Myślę… (" + sek + " s)";
+      }
+    }, 1000);
+
+    try {
+      const payload = { pytanie: pytanie, tryb: uzytyTryb };
+      if (uzytyTryb === "ogolne") {
+        payload.historia = historiaDoApi();
+      }
+      const resp = await fetch("/zapytaj/api", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Skrzynka": "1"
+        },
+        body: JSON.stringify(payload)
+      });
+
+      let body = null;
+      try {
+        body = await resp.json();
+      } catch (_) {
+        body = null;
+      }
+
+      if (!resp.ok || !body || !body.ok) {
+        const niedostepny = resp.status === 503 || Boolean(body && body.serwer_niedostepny);
+        const blad =
+          (body && body.blad) ||
+          (niedostepny
+            ? "Serwer jest niedostępny lub uśpiony. Obudź serwer i ponów pytanie."
+            : "Nie udało się uzyskać odpowiedzi (HTTP " + resp.status + ").");
+        poleEl.value = pytanie;
+        dopasujWysokoscPola();
+        pokazBlad(blad, niedostepny, { pytanie: pytanie, tryb: uzytyTryb });
+        return;
+      }
+
+      historia.push({ rola: "user", tresc: pytanie, tryb: uzytyTryb });
+      historia.push({
+        rola: "assistant",
+        tresc: String(body.odpowiedz || ""),
+        tryb: uzytyTryb,
+        zrodla: Array.isArray(body.zrodla) ? body.zrodla : []
+      });
+      historia = historia.slice(-MAX_ZAPISANYCH);
+      zapiszStan();
+      poleEl.value = "";
+      dopasujWysokoscPola();
+    } catch (_) {
+      poleEl.value = pytanie;
+      dopasujWysokoscPola();
+      pokazBlad(
+        "Brak połączenia z serwerem Skrzynki — sprawdź sieć lub obudź serwer.",
+        true,
+        { pytanie: pytanie, tryb: uzytyTryb }
+      );
+    } finally {
+      clearInterval(timerSekund);
+      timerSekund = 0;
+      wTrakcie = false;
+      oczekujacePytanie = null;
+      renderujRozmowe();
+    }
+  }
+
+  async function obudzSerwer() {
+    if (budzenieWTrakcie) return;
+    budzenieWTrakcie = true;
+    zaktualizujKontrolki();
+    pokazWakeInfo("Wysyłam sygnał budzenia serwera…", false);
+    try {
+      const resp = await fetch("/start/serwer/wake", {
+        method: "POST",
+        headers: { "X-Skrzynka": "1" }
+      });
+      let body = null;
+      try {
+        body = await resp.json();
+      } catch (_) {
+        body = null;
+      }
+      if (!resp.ok || !body || !body.ok) {
+        const msg = (body && (body.blad || body.error)) || ("Błąd HTTP " + resp.status);
+        pokazWakeInfo("Nie udało się obudzić serwera: " + msg, true);
+      } else {
+        pokazWakeInfo(
+          body.msg || "Wysłano sygnał budzenia. Odczekaj chwilę i naciśnij „Ponów”.",
+          false
+        );
+      }
+    } catch (_) {
+      pokazWakeInfo("Brak połączenia z serwerem Skrzynki.", true);
+    } finally {
+      budzenieWTrakcie = false;
+      zaktualizujKontrolki();
+    }
+  }
+
+  el("form-pytanie").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    wyslijPytanie(poleEl.value, tryb);
+  });
+
+  poleEl.addEventListener("input", dopasujWysokoscPola);
+  poleEl.addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter" && !ev.shiftKey) {
+      ev.preventDefault();
+      wyslijPytanie(poleEl.value, tryb);
+    }
+  });
+
+  btnNotatki.addEventListener("click", function () {
+    ustawTryb("notatki");
+  });
+  btnOgolne.addEventListener("click", function () {
+    ustawTryb("ogolne");
+  });
+
+  btnWyczysc.addEventListener("click", function () {
+    if (wTrakcie || historia.length === 0) return;
+    if (!window.confirm("Wyczyścić historię rozmowy?")) return;
+    historia = [];
+    ukryjBlad();
+    zapiszStan();
+    renderujRozmowe();
+  });
+
+  btnObudz.addEventListener("click", obudzSerwer);
+  btnPonow.addEventListener("click", function () {
+    if (!ostatnieNieudane || wTrakcie) return;
+    const dane = ostatnieNieudane;
+    ustawTryb(dane.tryb);
+    wyslijPytanie(dane.pytanie, dane.tryb);
+  });
+
+  wczytajStan();
+  ustawTryb(tryb);
+  renderujRozmowe();
+})();
+</script>
+</body>
+</html>
