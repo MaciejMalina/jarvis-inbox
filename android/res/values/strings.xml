@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Skrzynka</string>
+    <string name="etykieta_tekst">Treść zgłoszenia</string>
+    <string name="podpowiedz_tekst">Wpisz zadanie, notatkę, link lub tytuł filmu…</string>
+    <string name="etykieta_serwer">Adres serwera</string>
+    <string name="podpowiedz_serwer">https://nazwa-hosta.twoj-tailnet:8447</string>
+    <string name="podpowiedz_dopisek">Dopisek (opcjonalnie)…</string>
+    <string name="przycisk_wyslij">Wyślij</string>
+    <string name="przycisk_ponow">Ponów</string>
+    <string name="przycisk_anuluj">Anuluj</string>
+    <string name="toast_przyjete">Przyjęte</string>
+    <string name="status_wysylanie">Wysyłanie…</string>
+    <string name="blad_puste">Wpisz treść albo udostępnij plik.</string>
+</resources>

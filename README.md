@@ -1,0 +1,91 @@
+# Jarvis Skrzynka
+
+Prywatna skrzynka na zgłoszenia z kanału Discorda oraz z aplikacji Android („Udostępnij” przez Tailscale).
+Deterministyczne reguły rozpoznają oczywiste przypadki i polskie terminy; niepewne zgłoszenia
+klasyfikuje lokalny model w Ollamie.
+
+Automatycznie obsługiwane kategorie:
+- `zadanie` — lista zadań (Todo),
+- `kalendarz` — kalendarz w panelu (z potwierdzeniem, gdy kategoria pochodzi z modelu),
+- `notatka` — plik `.md` w folderze `Skrzynka` na Nextcloudzie (WebDAV),
+- `dokument` — PDF i obrazy wysyłane do Paperless-ngx 2.20 (z obsługą duplikatów i cofania),
+- `plik` — inne pliki (w tym np. HEIC) strumieniowo na Nextcloud do folderu `Skrzynka` (+ opcjonalny `.md` z opisem),
+- `film` — wyszukiwanie w Radarrze (linki IMDb/Filmweb lub tytuł) i wybór przyciskiem na Discordzie (seriale oraz `schowek` i `pytanie` zostają w kolejce jako `pozniej`).
+
+## Wymagania
+
+- Python 3.11+
+- Zainstalowane w istniejącym bocie: `discord.py`, `aiohttp`, `tzdata` + biblioteka standardowa.
+- Do zbudowania aplikacji Android: Android SDK (`build-tools` i `platforms`) + JDK w `PATH` + Git Bash (bez Gradle).
+
+## Zmienne środowiskowe (`.env`)
+
+| Zmienna | Domyślna wartość | Opis |
+| --- | --- | --- |
+| `DISCORD_CH_INBOX` | *(brak — wyłącza cog)* | ID kanału Discorda ze skrzynką. Gdy brak, cog się nie ładuje. |
+| `DISCORD_OWNER_ID` | *(wymagane)* | ID użytkownika Discorda — bot reaguje wyłącznie na tę osobę (wiadomości i przyciski). |
+| `TODO_URL` | (z `.env`) | Adres serwisu listy zadań. |
+| `PANEL_URL` | (z `.env`) | Adres panelu (kalendarz oraz `/api/serwer/wake`). |
+| `OLLAMA_URL` | (z `.env`) | Adres serwera Ollama. |
+| `OLLAMA_MODEL` | `qwen3.5:4b` | Model używany do klasyfikacji niepewnych zgłoszeń. |
+| `WHISPER_URL` | (z `.env`) | Adres serwisu Whisper ASR dla wiadomości głosowych i nagrań audio. |
+| `NC_URL` | *(puste)* | Adres Nextclouda (notatki, pliki WebDAV i sonda `/status.php`). |
+| `NC_USER` | *(puste)* | Login Nextclouda (Basic Auth). |
+| `NC_PASS` | *(puste)* | Hasło / hasło aplikacji Nextclouda. |
+| `PAPERLESS_URL` | *(puste)* | Adres Paperless-ngx (upload dokumentów i sonda `/accounts/login/`). |
+| `PAPERLESS_TOKEN` | *(puste)* | Token API Paperlessa (`Authorization: Token <t>`). |
+| `RADARR_URL` | *(puste)* | Adres Radarra (API v3 i sonda `/ping`). |
+| `RADARR_KEY` | *(puste)* | Klucz API Radarra (`X-Api-Key`). |
+| `RADARR_PROFIL` | *(puste — auto)* | Opcjonalne ID profilu jakości w Radarrze; puste wybiera najczęstszy profil w bibliotece. |
+| `SKRZYNKA_DB` | `data/skrzynka.db` | Ścieżka bazy SQLite (obok powstają katalog `pliki/` i opcjonalnie `skrzynka.apk`). |
+| `SKRZYNKA_TS_LOGIN` | *(puste — wyłącza HTTP)* | Oczekiwana wartość nagłówka `Tailscale-User-Login` z `tailscale serve`. Gdy brak, serwer HTTP nie startuje. |
+| `SKRZYNKA_PORT` | `8088` | Lokalny port serwera HTTP (nasłuch wyłącznie na `localhost`). |
+
+## Wejście HTTP przez Tailscale
+
+Serwer `inbox/serwer.py` nasłuchuje wyłącznie na `localhost:$SKRZYNKA_PORT`. Zewnętrzny dostęp HTTPS
+zapewnia `tailscale serve` (doklejając nagłówek `Tailscale-User-Login`):
+
+```bash
+tailscale serve --bg --https=8447 http://localhost:8088
+```
+
+Endpointy (wszystkie wymagają zgodnego `Tailscale-User-Login`):
+- `GET /zdrowie` — zwraca `{"ok": true}`,
+- `GET /apk` — serwuje `data/skrzynka.apk` do pobrania na telefon (404, gdy brak pliku),
+- `POST /zgloszenie` — `multipart/form-data` (pola `tekst`, `plik` 0..10, limit 100 MB), wymaga nagłówków `X-Skrzynka: 1` oraz `X-Zgloszenie-Id: <UUID>`.
+
+## Budowanie aplikacji Android (`android/`)
+
+Aplikacja (`pl.maciej.skrzynka`, minSdk 29, targetSdk 35) jest napisana w czystej Javie bez Gradle i bez
+bibliotek zewnętrznych.
+
+1. Upewnij się, że masz zainstalowane Android SDK (`ANDROID_HOME` lub `%LOCALAPPDATA%\Android\Sdk`) oraz JDK (`javac`, `keytool`, `jar`) w `PATH`.
+2. W Git Bash na Windows (lub w bashu na Linuksie) uruchom:
+   ```bash
+   bash android/buduj.sh
+   ```
+3. Przy pierwszym uruchomieniu skrypt automatycznie wygeneruje klucz podpisujący `android/klucz/skrzynka.jks`.
+4. Gotowy, podpisany plik APK pojawi się w `android/build/skrzynka.apk`. Aby udostępnić go przez endpoint `GET /apk`, skopiuj go do `data/skrzynka.apk` na Raspberry Pi.
+
+## Wdrożenie w istniejącym bocie
+
+1. Skopiuj katalogi `inbox/` oraz `cogs/skrzynka.py` do projektu bota.
+2. Dodaj potrzebne zmienne z tabeli powyżej do pliku `.env` (upewnij się, że katalog z `SKRZYNKA_DB` jest na trwałym wolumenie kontenera).
+3. Załaduj rozszerzenie przy starcie bota:
+   ```python
+   await bot.load_extension("cogs.skrzynka")
+   ```
+4. Upewnij się, że bot ma włączony intent `message_content` oraz uprawnienia do czytania wiadomości, dodawania reakcji i odpowiadania na kanale `DISCORD_CH_INBOX`.
+
+## Testy i pomiar trafności
+
+```bash
+python -m unittest discover -s tests
+python eval/pomiar.py reguly
+python eval/pomiar.py silnik:qwen3.5:4b
+```
+
+## Konfiguracja
+
+Adresy, hasła i klucze są tylko w `.env` (poza gitem). Wzór: `.env.example`.

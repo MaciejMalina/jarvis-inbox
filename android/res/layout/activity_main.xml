@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/etykieta_tekst"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/pole_tekst"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="top|start"
+            android:hint="@string/podpowiedz_tekst"
+            android:inputType="textMultiLine|textCapSentences"
+            android:minLines="5" />
+
+        <TextView
+            android:id="@+id/tekst_blad"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="#C62828"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ProgressBar
+                android:id="@+id/postep"
+                style="?android:attr/progressBarStyleSmall"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="10dp"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/przycisk_wyslij"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/przycisk_wyslij" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="@string/etykieta_serwer"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/pole_serwer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:hint="@string/podpowiedz_serwer"
+            android:inputType="textUri"
+            android:singleLine="true" />
+
+    </LinearLayout>
+</ScrollView>

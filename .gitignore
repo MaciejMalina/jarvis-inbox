@@ -1,0 +1,10 @@
+__pycache__/
+*.db
+eval/wyniki-*
+.env
+android/klucz/
+android/build/
+.env.*
+!.env.example
+*.jks
+data/
