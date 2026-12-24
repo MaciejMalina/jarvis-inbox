@@ -25,7 +25,7 @@ _ZAKUPY_RE = re.compile(
 _NIEBEZPIECZNE_ZNAKI_RE = re.compile(r'[/\\:*?"<>|\r\n\t]+')
 _ROZSZ_CZYSZCZENIE_RE = re.compile(r"[^A-Za-z0-9.]+")
 
-_PAPERLESS_DUPLIKAT_NR_RE = re.compile(r"\(#(\d+)\)")
+_PAPERLESS_DUPLIKAT_NR_RE = re.compile(r"(?:\(|document )#(\d+)")
 
 _SERIAL_RE = re.compile(
     r"(?:\bserial(?:u|em|e|i|ach|ami|om|owi|[óo]w)?\b|https?://(?:www\.|m\.)?filmweb\.pl/serial/)",
@@ -213,7 +213,8 @@ class Cele:
         return bool(self.radarr_url and self.radarr_key)
 
     def _paperless_headers(self) -> dict[str, str]:
-        return {"Authorization": f"Token {self.paperless_token}"}
+        # v9: stary format /api/tasks/ także na Paperless 3
+        return {"Authorization": f"Token {self.paperless_token}", "Accept": "application/json; version=9"}
 
     def _radarr_headers(self) -> dict[str, str]:
         return {"X-Api-Key": self.radarr_key}
