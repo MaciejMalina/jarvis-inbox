@@ -9,7 +9,7 @@ import operator
 import re
 import sqlite3
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .indeks import BazaPamieci, EmbedFn, rozpakuj_wektor
 
@@ -108,12 +108,17 @@ async def szukaj(
     pytanie: str,
     embed_fn: EmbedFn,
     *,
-    limit: int = 6,
-    max_na_plik: int = 3,
+    limit: int = 10,
+    max_na_plik: int = 4,
+    z_sasiadem: int = 3,
     limit_kandydatow: int = 50,
     rrf_k: int = RRF_K,
 ) -> list[WynikSzukania]:
-    """Zwraca do `limit` (domyślnie 6) najlepszych fragmentów, maksymalnie `max_na_plik` (3) z jednego pliku."""
+    """Zwraca do `limit` (domyślnie 10) najlepszych fragmentów, maksymalnie `max_na_plik` (4) z jednego pliku.
+
+    Do `z_sasiadem` pierwszych dokleja następny fragment tego samego pliku (np. tabela pod nagłówkiem), o ile
+    sam nie trafił do wyników.
+    """
     czyste = (pytanie or "").strip()
     if not czyste:
         return []
@@ -178,5 +183,13 @@ async def szukaj(
         )
         if len(wybrane) >= limit:
             break
+
+    # Fragmenty jednego pliku mają kolejne id (są zapisywane razem, w kolejności z tekstu).
+    wziete = {f.fragment_id for f in wybrane}
+    for i, f in enumerate(wybrane[:z_sasiadem]):
+        nastepny = wiersze_po_id.get(f.fragment_id + 1)
+        if nastepny and int(nastepny["plik_id"]) == f.plik_id and f.fragment_id + 1 not in wziete:
+            wziete.add(f.fragment_id + 1)
+            wybrane[i] = replace(f, tekst=f"{f.tekst}\n\n{nastepny['tekst']}")
 
     return wybrane
