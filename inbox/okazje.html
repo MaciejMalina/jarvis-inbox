@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Jarvis – Okazje</title>
+<style>
+  :root {
+    --tlo: #f4f5f7;
+    --karta: #ffffff;
+    --tekst: #1d1f23;
+    --tekst-cichy: #5f6672;
+    --ramka: #d9dde3;
+    --akcent: #2563eb;
+    --nowe: #fff4cc;
+    --zle: #b42318;
+    --ostrzez: #b54708;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --tlo: #111316;
+      --karta: #1b1e23;
+      --tekst: #e8eaed;
+      --tekst-cichy: #9aa3af;
+      --ramka: #2f343c;
+      --akcent: #6ea8ff;
+      --nowe: #3d3517;
+      --zle: #ff8a80;
+      --ostrzez: #ffb86b;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--tlo); color: var(--tekst);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .kontener { max-width: 680px; margin: 0 auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+  .naglowek { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 6px; }
+  .naglowek h1 { font-size: 20px; margin: 0; }
+  a.wstecz { color: var(--akcent); text-decoration: none; font-weight: 600; }
+  .karta { background: var(--karta); border: 1px solid var(--ramka); border-radius: 12px; padding: 14px; }
+  .karta h2 { font-size: 16px; margin: 0 0 10px; }
+  .baner { border-radius: 10px; padding: 10px 12px; border: 1px solid var(--ramka); color: var(--ostrzez); }
+  .baner.blad { color: var(--zle); }
+  .ukryte { display: none !important; }
+  form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  form .pelna { grid-column: 1 / -1; }
+  label { display: flex; flex-direction: column; font-size: 13px; color: var(--tekst-cichy); gap: 3px; }
+  input, select { font: inherit; color: var(--tekst); background: var(--tlo); border: 1px solid var(--ramka);
+    border-radius: 8px; padding: 8px; min-width: 0; }
+  .przyciski { display: flex; gap: 8px; flex-wrap: wrap; grid-column: 1 / -1; }
+  button { font: inherit; color: var(--tekst); background: var(--tlo); border: 1px solid var(--ramka);
+    border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+  button.glowny { background: var(--akcent); border-color: var(--akcent); color: #fff; font-weight: 600; }
+  button.ostroznie { color: var(--zle); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  li.pozycja { border: 1px solid var(--ramka); border-radius: 10px; padding: 10px; }
+  li.pozycja.wylaczone { opacity: 0.6; }
+  li.nowe-trafienie { background: var(--nowe); }
+  .tytul { font-weight: 600; word-break: break-word; }
+  .opis { font-size: 13px; color: var(--tekst-cichy); word-break: break-word; }
+  .blad-tekst { font-size: 13px; color: var(--zle); word-break: break-word; }
+  .znacznik { display: inline-block; font-size: 11px; font-weight: 700; color: var(--ostrzez);
+    border: 1px solid var(--ostrzez); border-radius: 6px; padding: 0 5px; margin-left: 4px; }
+  .akcje { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .akcje button { padding: 5px 9px; font-size: 13px; }
+  a.link { color: var(--akcent); word-break: break-all; }
+  .pusto { color: var(--tekst-cichy); font-size: 14px; }
+  .naglowek-karty { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .naglowek-karty h2 { margin: 0; }
+  @media (max-width: 420px) { form { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="kontener">
+  <header class="naglowek">
+    <a class="wstecz" href="/start">‹ Start</a>
+    <h1>Okazje</h1>
+    <button id="przycisk-odswiez" type="button">Odśwież</button>
+  </header>
+
+  <div id="baner" class="baner ukryte" role="status"></div>
+
+  <section class="karta" aria-labelledby="tytul-formularz">
+    <h2 id="tytul-formularz">Nowe szukanie</h2>
+    <form id="formularz" novalidate>
+      <label class="pelna">Fraza
+        <input id="pole-fraza" name="fraza" type="text" minlength="2" maxlength="80" required autocomplete="off">
+      </label>
+      <label>Źródło
+        <select id="pole-zrodlo" name="zrodlo">
+          <option value="pepper">Pepper</option>
+          <option value="olx">OLX (teraz blokuje zapytania)</option>
+        </select>
+      </label>
+      <label>Wykluczone słowa (po przecinku)
+        <input id="pole-wyklucz" name="wyklucz" type="text" maxlength="200" autocomplete="off">
+      </label>
+      <label>Cena od (zł)
+        <input id="pole-cena-min" name="cena_min" type="number" min="0" step="0.01" inputmode="decimal">
+      </label>
+      <label>Cena do (zł)
+        <input id="pole-cena-max" name="cena_max" type="number" min="0" step="0.01" inputmode="decimal">
+      </label>
+      <div class="przyciski">
+        <button id="przycisk-zapisz" class="glowny" type="submit">Dodaj szukanie</button>
+        <button id="przycisk-anuluj" type="button" class="ukryte">Anuluj edycję</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="karta" aria-labelledby="tytul-szukania">
+    <div class="naglowek-karty">
+      <h2 id="tytul-szukania">Szukania</h2>
+      <button id="przycisk-sprawdz" type="button">Sprawdź teraz</button>
+    </div>
+    <ul id="lista-szukan"></ul>
+  </section>
+
+  <section class="karta" aria-labelledby="tytul-trafienia">
+    <h2 id="tytul-trafienia">Ostatnie trafienia</h2>
+    <ul id="lista-trafien"></ul>
+  </section>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const API = "/okazje/api";
+  const NAGLOWKI_ZAPISU = { "Content-Type": "application/json", "X-Skrzynka": "1" };
+  const NAZWY_ZRODEL = { olx: "OLX", pepper: "Pepper" };
+  const DOMENY = ["olx.pl", "otomoto.pl", "otodom.pl", "pepper.pl"];
+  let edytowaneId = null;
+  let timerSprawdz = null;
+
+  function el(id) { return document.getElementById(id); }
+
+  function utworz(tag, klasa, tekst) {
+    const e = document.createElement(tag);
+    if (klasa) e.className = klasa;
+    if (tekst !== undefined && tekst !== null) e.textContent = tekst;
+    return e;
+  }
+
+  function przycisk(tekst, klasa, onClick) {
+    const b = utworz("button", klasa, tekst);
+    b.type = "button";
+    b.addEventListener("click", onClick);
+    return b;
+  }
+
+  function czyBezpiecznyUrl(u) {
+    try {
+      const p = new URL(u);
+      if (p.protocol !== "https:") return false;
+      const h = p.hostname.toLowerCase();
+      return DOMENY.some(function (d) { return h === d || h.endsWith("." + d); });
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function pokazBaner(tekst, czyBlad) {
+    const b = el("baner");
+    b.textContent = tekst;
+    b.classList.toggle("blad", !!czyBlad);
+    b.classList.remove("ukryte");
+  }
+
+  function ukryjBaner() {
+    el("baner").classList.add("ukryte");
+  }
+
+  function czas(epoch) {
+    if (typeof epoch !== "number") return "";
+    return new Date(epoch * 1000).toLocaleString("pl-PL", {
+      day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
+    });
+  }
+
+  function cenaTekst(cena) {
+    if (typeof cena !== "number") return "cena nieznana";
+    return cena.toFixed(2).replace(".", ",") + " zł";
+  }
+
+  function zakres(s) {
+    const od = typeof s.cena_min === "number" ? cenaTekst(s.cena_min) : "bez dolnej granicy";
+    const do_ = typeof s.cena_max === "number" ? cenaTekst(s.cena_max) : "bez górnej granicy";
+    return od + " – " + do_;
+  }
+
+  async function zapytanie(metoda, url, cialo) {
+    const opcje = { method: metoda, cache: "no-store", headers: {} };
+    if (metoda !== "GET") opcje.headers = NAGLOWKI_ZAPISU;
+    if (cialo !== undefined) opcje.body = JSON.stringify(cialo);
+    const odp = await fetch(url, opcje);
+    let dane = {};
+    try { dane = await odp.json(); } catch (e) { dane = {}; }
+    return { status: odp.status, dane: dane };
+  }
+
+  function bladZOdpowiedzi(wynik, domyslny) {
+    return (wynik.dane && wynik.dane.blad) || domyslny;
+  }
+
+  function renderujSzukania(lista) {
+    const ul = el("lista-szukan");
+    ul.replaceChildren();
+    if (!lista.length) {
+      ul.appendChild(utworz("li", "pusto", "Brak szukań. Dodaj pierwsze powyżej."));
+      return;
+    }
+    for (const s of lista) {
+      const li = utworz("li", "pozycja" + (s.aktywne ? "" : " wylaczone"));
+      li.appendChild(utworz("div", "tytul", s.fraza));
+      let opis = (NAZWY_ZRODEL[s.zrodlo] || s.zrodlo) + " · " + zakres(s);
+      if (s.wyklucz) opis += " · bez: " + s.wyklucz;
+      if (!s.aktywne) opis += " · wyłączone";
+      li.appendChild(utworz("div", "opis", opis));
+      li.appendChild(utworz("div", "opis", s.ostatnie_sprawdzenie
+        ? "Sprawdzono: " + czas(s.ostatnie_sprawdzenie)
+        : "Jeszcze nie sprawdzono"));
+      if (s.blad) li.appendChild(utworz("div", "blad-tekst", "Błąd: " + s.blad));
+
+      const akcje = utworz("div", "akcje");
+      akcje.appendChild(przycisk(s.aktywne ? "Wyłącz" : "Włącz", "", function () { przelacz(s); }));
+      akcje.appendChild(przycisk("Edytuj", "", function () { edytuj(s); }));
+      akcje.appendChild(przycisk("Usuń", "ostroznie", function () { usun(s); }));
+      li.appendChild(akcje);
+      ul.appendChild(li);
+    }
+  }
+
+  function renderujTrafienia(lista) {
+    const ul = el("lista-trafien");
+    ul.replaceChildren();
+    if (!lista.length) {
+      ul.appendChild(utworz("li", "pusto", "Brak trafień."));
+      return;
+    }
+    for (const t of lista) {
+      const li = utworz("li", "pozycja" + (t.nowe ? " nowe-trafienie" : ""));
+      const tytul = utworz("div", "tytul", t.tytul);
+      if (t.nowe) tytul.appendChild(utworz("span", "znacznik", "nowe"));
+      li.appendChild(tytul);
+      const miejsce = t.miejsce ? " · " + t.miejsce : "";
+      li.appendChild(utworz("div", "opis",
+        cenaTekst(t.cena) + miejsce + " · " + (NAZWY_ZRODEL[t.zrodlo] || t.zrodlo)
+        + " · „" + t.szukanie_fraza + "” · " + czas(t.znalezione)));
+      if (czyBezpiecznyUrl(t.url)) {
+        const a = utworz("a", "link", t.url);
+        a.href = t.url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        li.appendChild(a);
+      }
+      ul.appendChild(li);
+    }
+  }
+
+  function pokazWstrzymania(wstrzymane) {
+    const serwisy = { olx: "OLX" };
+    const linie = [];
+    for (const klucz of Object.keys(wstrzymane || {})) {
+      const minuty = Math.max(1, Math.ceil(wstrzymane[klucz] / 60));
+      linie.push((serwisy[klucz] || klucz) + " wstrzymany jeszcze około " + minuty + " min");
+    }
+    if (linie.length) pokazBaner(linie.join(". "), true);
+  }
+
+  async function pobierzStan() {
+    try {
+      const wynik = await zapytanie("GET", API);
+      if (wynik.status === 403) {
+        pokazBaner("Brak dostępu. Otwórz stronę przez Tailscale.", true);
+        return;
+      }
+      if (!wynik.dane.ok) {
+        pokazBaner(bladZOdpowiedzi(wynik, "Nie udało się wczytać okazji."), true);
+        return;
+      }
+      ukryjBaner();
+      renderujSzukania(wynik.dane.szukania || []);
+      renderujTrafienia(wynik.dane.trafienia || []);
+      pokazWstrzymania(wynik.dane.wstrzymane_s);
+    } catch (e) {
+      pokazBaner("Brak połączenia z serwerem.", true);
+    }
+  }
+
+  function odczytajLiczbe(tekst) {
+    const t = (tekst || "").trim();
+    if (t === "") return null;
+    const n = Number(t.replace(",", "."));
+    return Number.isFinite(n) ? n : NaN;
+  }
+
+  function resetFormularza() {
+    edytowaneId = null;
+    el("formularz").reset();
+    el("tytul-formularz").textContent = "Nowe szukanie";
+    el("przycisk-zapisz").textContent = "Dodaj szukanie";
+    el("przycisk-anuluj").classList.add("ukryte");
+  }
+
+  function edytuj(s) {
+    edytowaneId = s.id;
+    el("pole-fraza").value = s.fraza;
+    el("pole-zrodlo").value = s.zrodlo;
+    el("pole-wyklucz").value = s.wyklucz || "";
+    el("pole-cena-min").value = typeof s.cena_min === "number" ? String(s.cena_min) : "";
+    el("pole-cena-max").value = typeof s.cena_max === "number" ? String(s.cena_max) : "";
+    el("tytul-formularz").textContent = "Edycja szukania";
+    el("przycisk-zapisz").textContent = "Zapisz zmiany";
+    el("przycisk-anuluj").classList.remove("ukryte");
+    el("pole-fraza").focus();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function przelacz(s) {
+    const wynik = await zapytanie("PUT", API + "/" + s.id, { aktywne: !s.aktywne });
+    if (!wynik.dane.ok) pokazBaner(bladZOdpowiedzi(wynik, "Nie udało się zmienić szukania."), true);
+    await pobierzStan();
+  }
+
+  async function usun(s) {
+    if (!window.confirm("Usunąć szukanie „" + s.fraza + "” wraz z trafieniami?")) return;
+    const wynik = await zapytanie("DELETE", API + "/" + s.id);
+    if (!wynik.dane.ok) pokazBaner(bladZOdpowiedzi(wynik, "Nie udało się usunąć szukania."), true);
+    if (edytowaneId === s.id) resetFormularza();
+    await pobierzStan();
+  }
+
+  el("formularz").addEventListener("submit", async function (ev) {
+    ev.preventDefault();
+    const fraza = el("pole-fraza").value.trim();
+    const cenaMin = odczytajLiczbe(el("pole-cena-min").value);
+    const cenaMax = odczytajLiczbe(el("pole-cena-max").value);
+    if (fraza.length < 2 || fraza.length > 80) {
+      pokazBaner("Fraza musi mieć od 2 do 80 znaków.", true);
+      return;
+    }
+    if (Number.isNaN(cenaMin) || Number.isNaN(cenaMax)) {
+      pokazBaner("Ceny muszą być liczbami.", true);
+      return;
+    }
+    const dane = {
+      fraza: fraza,
+      zrodlo: el("pole-zrodlo").value,
+      wyklucz: el("pole-wyklucz").value,
+      cena_min: cenaMin,
+      cena_max: cenaMax,
+    };
+    const przycisk = el("przycisk-zapisz");
+    przycisk.disabled = true;
+    try {
+      const wynik = edytowaneId === null
+        ? await zapytanie("POST", API, dane)
+        : await zapytanie("PUT", API + "/" + edytowaneId, dane);
+      if (!wynik.dane.ok) {
+        pokazBaner(bladZOdpowiedzi(wynik, "Nie udało się zapisać szukania."), true);
+        return;
+      }
+      resetFormularza();
+      await pobierzStan();
+    } catch (e) {
+      pokazBaner("Brak połączenia z serwerem.", true);
+    } finally {
+      przycisk.disabled = false;
+    }
+  });
+
+  el("przycisk-anuluj").addEventListener("click", resetFormularza);
+
+  el("przycisk-sprawdz").addEventListener("click", async function () {
+    const przycisk = el("przycisk-sprawdz");
+    przycisk.disabled = true;
+    try {
+      const wynik = await zapytanie("POST", API + "/sprawdz");
+      if (wynik.status === 202) {
+        pokazBaner("Sprawdzam w tle. Wynik pojawi się za chwilę.", false);
+        clearTimeout(timerSprawdz);
+        timerSprawdz = setTimeout(pobierzStan, 8000);
+      } else {
+        pokazBaner(bladZOdpowiedzi(wynik, "Nie udało się uruchomić sprawdzania."), true);
+      }
+    } catch (e) {
+      pokazBaner("Brak połączenia z serwerem.", true);
+    } finally {
+      setTimeout(function () { przycisk.disabled = false; }, 60000);
+    }
+  });
+
+  el("przycisk-odswiez").addEventListener("click", pobierzStan);
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") pobierzStan();
+  });
+  setInterval(function () {
+    if (document.visibilityState === "visible") pobierzStan();
+  }, 60000);
+
+  pobierzStan();
+})();
+</script>
+</body>
+</html>

@@ -24,6 +24,7 @@ Automatycznie obsługiwane kategorie:
 | Zmienna | Domyślna wartość | Opis |
 | --- | --- | --- |
 | `DISCORD_CH_INBOX` | *(brak — wyłącza cog)* | ID kanału Discorda ze skrzynką. Gdy brak, cog się nie ładuje. |
+| `DISCORD_CH_OKAZJE` | *(brak — kanał skrzynki)* | ID kanału na zbiorcze powiadomienia łowcy okazji. |
 | `DISCORD_OWNER_ID` | *(wymagane)* | ID użytkownika Discorda — bot reaguje wyłącznie na tę osobę (wiadomości i przyciski). |
 | `TODO_URL` | (z `.env`) | Adres serwisu listy zadań. |
 | `PANEL_URL` | (z `.env`) | Adres panelu (kalendarz, `/api/dash` dla `/start` oraz `/api/serwer/*`). |
@@ -149,3 +150,12 @@ powershell -ExecutionPolicy Bypass -File komputer\instaluj.ps1 -Cel laptop -Serw
 
 Pliki trafiają do `Pobrane\Z telefonu` (nic nie jest uruchamiane), tekst do schowka, pojedynczy adres otwiera się
 w przeglądarce. Odinstalowanie: ta sama komenda z `-Odinstaluj`.
+
+## Łowca okazji (etap 5, moduł `inbox/okazje.py`)
+
+Strona `/okazje` (tylko przez Tailscale) pozwala dodać szukania na OLX (fraza, zakres cen, wykluczenia) albo
+filtrować promocje z RSS Pepper (wszystkie słowa w tytule). Przebieg startuje co około 15 min razem z serwerem HTTP
+i zapisuje wyniki w `data/okazje.db`. Pierwszy przebieg nowego szukania zapisuje trafienia bez powiadomienia,
+kolejne nowe trafienia idą na `DISCORD_CH_OKAZJE` jednym zbiorczym komunikatem. Przycisk „Sprawdź teraz” działa
+najwyżej co 60 s. Przy odpowiedzi 403 albo 429 serwis zostaje wstrzymany na 2 h. Trafienia nieobecne w źródle
+przez 60 dni są kasowane. Testy: `python -m pytest -q tests/test_okazje.py` (bez sieci).

@@ -328,9 +328,11 @@ class Skrzynka(commands.Cog):
         cfg_celow: KonfigCelow,
         cfg_silnika: KonfigSilnika,
         cfg_serwera: KonfigSerwera | None = None,
+        okazje_channel_id: int | None = None,
     ) -> None:
         self.bot = bot
         self.channel_id = channel_id
+        self.okazje_channel_id = okazje_channel_id or channel_id
         self.owner_id = owner_id
         self.db_path = Path(db_path)
         self.pliki_dir = self.db_path.parent / "pliki"
@@ -368,6 +370,7 @@ class Skrzynka(commands.Cog):
             self._cfg_serwera,
             on_zgloszenie=self._zgloszenie_z_http,
             session=self.session,
+            powiadom_okazje=self._powiadom_okazje,
         )
         try:
             await self.serwer.uruchom()
@@ -384,6 +387,15 @@ class Skrzynka(commands.Cog):
         if self.session is not None and not self.session.closed:
             await self.session.close()
         self.kolejka.zamknij()
+
+    async def _powiadom_okazje(self, tekst: str) -> None:
+        """Zbiorcze powiadomienie łowcy okazji; linki w <> nie rozwijają się jako podglądy."""
+        kanal = self.bot.get_channel(self.okazje_channel_id)
+        if isinstance(kanal, discord.abc.Messageable):
+            try:
+                await kanal.send(content=tekst[:2000], allowed_mentions=_BEZ_WZMIANEK)
+            except Exception as exc:
+                log.warning("Nie udało się wysłać powiadomienia o okazjach: %s", exc)
 
     def _uruchom_w_tle(self, coro: Any) -> None:
         task = asyncio.create_task(coro)
@@ -680,6 +692,11 @@ async def setup(bot: commands.Bot) -> None:
         log.error("Nieprawidłowa wartość DISCORD_CH_INBOX=%r — pomijam cog Skrzynka.", ch_raw)
         return
 
+    okazje_raw = os.environ.get("DISCORD_CH_OKAZJE", "").strip()
+    okazje_channel_id = int(okazje_raw) if okazje_raw.isdigit() else None
+    if okazje_raw and okazje_channel_id is None:
+        log.warning("Nieprawidłowa wartość DISCORD_CH_OKAZJE=%r — okazje idą na kanał skrzynki.", okazje_raw)
+
     owner_raw = os.environ.get("DISCORD_OWNER_ID", "").strip()
     owner_id = int(owner_raw) if owner_raw.isdigit() else int(bot.owner_id or 0)
     if not owner_id:
@@ -763,5 +780,6 @@ async def setup(bot: commands.Bot) -> None:
             cfg_celow=cfg_celow,
             cfg_silnika=cfg_silnika,
             cfg_serwera=cfg_serwera,
+            okazje_channel_id=okazje_channel_id,
         )
     )

@@ -22,6 +22,7 @@ from aiohttp import web
 from .ekrany import Ekrany
 from .komputery import Komputery
 from .kolejka import Kolejka
+from .okazje import Okazje
 
 log = logging.getLogger(__name__)
 
@@ -148,6 +149,7 @@ class SerwerHTTP:
         cfg: KonfigSerwera,
         on_zgloszenie: Callable[[int], Any] | Callable[[int], Awaitable[Any]] | None = None,
         session: aiohttp.ClientSession | None = None,
+        powiadom_okazje: Callable[[str], Awaitable[Any]] | None = None,
     ) -> None:
         self.kolejka = kolejka
         self.cfg = cfg
@@ -164,6 +166,12 @@ class SerwerHTTP:
             pobierz_sesje=self._pobierz_sesje,
         )
         self.komputery = Komputery(cfg=cfg, autoryzacja_ok=self._autoryzacja_ok)
+        self.okazje = Okazje(
+            cfg,
+            self._autoryzacja_ok,
+            self._pobierz_sesje,
+            powiadom=powiadom_okazje,
+        )
 
     def _pobierz_sesje(self) -> aiohttp.ClientSession:
         if self._zewnetrzna_sesja is not None and not self._zewnetrzna_sesja.closed:
@@ -539,8 +547,10 @@ class SerwerHTTP:
         app.router.add_post("/start/serwer/{akcja}", self._start_serwer_akcja)
         self.ekrany.zarejestruj(app)
         self.komputery.zarejestruj(app)
+        self.okazje.zarejestruj(app)
 
         async def _posprzataj(_app: web.Application) -> None:
+            await self.okazje.zatrzymaj()
             await self._zamknij_wlasna_sesje()
 
         app.on_cleanup.append(_posprzataj)
@@ -557,12 +567,14 @@ class SerwerHTTP:
         await self._runner.setup()
         self._site = web.TCPSite(self._runner, host="localhost", port=self.cfg.port)
         await self._site.start()
+        self.okazje.uruchom()
         log.info("Serwer HTTP Skrzynki nasłuchuje na http://localhost:%d", self.cfg.port)
         return True
 
     async def zatrzymaj(self) -> None:
         for task in list(self._zadania):
             task.cancel()
+        await self.okazje.zatrzymaj()
         if self._runner is not None:
             await self._runner.cleanup()
             self._runner = None
