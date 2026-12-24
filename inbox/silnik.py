@@ -35,6 +35,7 @@ class KonfigSilnika:
     nc_url: str = ""
     paperless_url: str = ""
     radarr_url: str = ""
+    pamiec_url: str = ""
     timeout_sondy: float = 3.0
     interwal_sondowania: float = 5.0
     limit_budzenia: float = 240.0
@@ -79,6 +80,56 @@ def _usun_plik_lokalny(sciezka_str: str | None) -> None:
             rodzic.rmdir()
         except OSError:
             pass
+
+
+def formatuj_odpowiedz_pamieci(
+    odpowiedz: str,
+    zrodla: Sequence[dict[str, Any]],
+    limit: int = 1899,
+) -> str:
+    """Formatuje odpowiedź z Pamięci i listę źródeł jako linki Markdown `[nazwa](<link>)` (< 1900 znaków)."""
+    tekst = (odpowiedz or "").strip()
+    linie_zrodel: list[str] = []
+    for zr in zrodla or ():
+        if not isinstance(zr, dict):
+            continue
+        nazwa = str(zr.get("nazwa") or zr.get("sciezka") or "").strip()
+        link = str(zr.get("link") or "").strip()
+        if not nazwa:
+            continue
+        bezp_nazwa = nazwa.replace("[", "(").replace("]", ")")
+        if link:
+            linie_zrodel.append(f"- [{bezp_nazwa}](<{link}>)")
+        else:
+            linie_zrodel.append(f"- {bezp_nazwa}")
+
+    if not linie_zrodel:
+        if len(tekst) <= limit:
+            return tekst
+        return tekst[: max(1, limit - 1)].rstrip() + "…"
+
+    # Zbuduj blok źródeł (z ograniczeniem, gdyby same linki były bardzo długie).
+    naglowek = "\n\nŹródła:\n"
+    dozwolone_zrodla = max(0, limit - 100)
+    wybrane_linie: list[str] = []
+    dl_zrodel = len(naglowek)
+    for linia in linie_zrodel:
+        dodatek = len(linia) + (1 if wybrane_linie else 0)
+        if dl_zrodel + dodatek > dozwolone_zrodla:
+            break
+        wybrane_linie.append(linia)
+        dl_zrodel += dodatek
+
+    if not wybrane_linie:
+        if len(tekst) <= limit:
+            return tekst
+        return tekst[: max(1, limit - 1)].rstrip() + "…"
+
+    blok_zrodel = naglowek + "\n".join(wybrane_linie)
+    budzet_odp = limit - len(blok_zrodel)
+    if len(tekst) > budzet_odp:
+        tekst = tekst[: max(1, budzet_odp - 1)].rstrip() + "…"
+    return f"{tekst}{blok_zrodel}"
 
 
 def _opis_wykonania(kategoria: str, tytul: str, termin: str | None, cofnij: dict[str, Any]) -> str:
@@ -146,6 +197,9 @@ class Silnik:
         if usluga == "radarr":
             url = (self.cfg.radarr_url or self.cele.radarr_url).rstrip("/")
             return f"{url}/ping" if url else None
+        if usluga == "pamiec":
+            url = (self.cfg.pamiec_url or self.cele.pamiec_url).rstrip("/")
+            return f"{url}/zdrowie" if url else None
         return None
 
     async def _serwer_gotowy(self, uslugi: Sequence[str]) -> bool:
@@ -587,6 +641,40 @@ class Silnik:
             kandydaci=kandydaci,
         )
 
+    async def _wykonaj_pytanie(
+        self,
+        zgl_id: int,
+        tytul: str,
+        tekst: str,
+        na_budzenie: Callable[[], Awaitable[None]] | None = None,
+    ) -> WynikPrzetwarzania:
+        if not self.cele.ma_pamiec():
+            return self._oznacz_pozniej(zgl_id, "pytanie", tytul, KOMUNIKAT_POZNIEJ)
+
+        pytanie_tekst = (tekst or "").strip().lstrip("?").strip() or tytul
+        await self.zapewnij_serwer(uslugi=("pamiec",), na_budzenie=na_budzenie)
+        odp = await self.cele.zapytaj_pamiec(pytanie_tekst)
+        komunikat = formatuj_odpowiedz_pamieci(odp["odpowiedz"], odp.get("zrodla") or [])
+
+        self.kolejka.zaktualizuj(
+            zgl_id,
+            status="zrobione",
+            kategoria="pytanie",
+            tytul=tytul,
+            termin=None,
+            cofnij=None,
+            blad=None,
+        )
+        return WynikPrzetwarzania(
+            zgloszenie_id=zgl_id,
+            status="zrobione",
+            kategoria="pytanie",
+            tytul=tytul,
+            termin=None,
+            komunikat=komunikat,
+            cofnij=None,
+        )
+
     async def przetworz(
         self,
         zgl_id: int,
@@ -636,6 +724,11 @@ class Silnik:
 
                 if kategoria == "film":
                     return await self._wykonaj_film(
+                        zgl_id, tytul, tekst, na_budzenie=na_budzenie
+                    )
+
+                if kategoria == "pytanie":
+                    return await self._wykonaj_pytanie(
                         zgl_id, tytul, tekst, na_budzenie=na_budzenie
                     )
 

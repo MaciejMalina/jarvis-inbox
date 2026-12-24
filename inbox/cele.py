@@ -73,6 +73,8 @@ class KonfigCelow:
     radarr_url: str = ""
     radarr_key: str = ""
     radarr_profil: str = ""
+    pamiec_url: str = ""
+    pamiec_token: str = ""
 
 
 def _cfg_get(cfg: Any, klucz: str, domyslna: Any = "") -> Any:
@@ -202,6 +204,8 @@ class Cele:
         self.radarr_url = str(_cfg_get(cfg, "radarr_url", "")).rstrip("/")
         self.radarr_key = str(_cfg_get(cfg, "radarr_key", ""))
         self.radarr_profil = str(_cfg_get(cfg, "radarr_profil", "")).strip()
+        self.pamiec_url = str(_cfg_get(cfg, "pamiec_url", "")).rstrip("/")
+        self.pamiec_token = str(_cfg_get(cfg, "pamiec_token", "")).strip()
 
     def ma_nextcloud(self) -> bool:
         return bool(self.nc_url and self.nc_user)
@@ -211,6 +215,9 @@ class Cele:
 
     def ma_radarr(self) -> bool:
         return bool(self.radarr_url and self.radarr_key)
+
+    def ma_pamiec(self) -> bool:
+        return bool(self.pamiec_url and self.pamiec_token)
 
     def _paperless_headers(self) -> dict[str, str]:
         # v9: stary format /api/tasks/ także na Paperless 3
@@ -645,6 +652,32 @@ class Cele:
             "tytul": str(dodany.get("title") or film.get("title") or ""),
             "rok": dodany.get("year") or film.get("year"),
         }
+
+    async def zapytaj_pamiec(self, pytanie: str) -> dict[str, Any]:
+        """Wysyła pytanie do usługi Pamięci domowej (`POST /pytaj`, timeout 300 s)."""
+        if not self.ma_pamiec():
+            raise RuntimeError("Brak konfiguracji Pamięci (PAMIEC_URL / PAMIEC_TOKEN).")
+        endpoint = f"{self.pamiec_url}/pytaj"
+        timeout = aiohttp.ClientTimeout(total=300)
+        headers = {"Authorization": f"Bearer {self.pamiec_token}"}
+        payload = {"pytanie": pytanie[:1000]}
+        async with self.session.post(
+            endpoint,
+            json=payload,
+            headers=headers,
+            timeout=timeout,
+        ) as resp:
+            resp.raise_for_status()
+            dane = await resp.json()
+        if not isinstance(dane, dict):
+            raise RuntimeError("Usługa Pamięci zwróciła nieprawidłową odpowiedź.")
+        odpowiedz = str(dane.get("odpowiedz") or "").strip()
+        if not odpowiedz:
+            raise RuntimeError("Usługa Pamięci zwróciła pustą odpowiedź.")
+        zrodla = dane.get("zrodla")
+        if not isinstance(zrodla, list):
+            zrodla = []
+        return {"odpowiedz": odpowiedz, "zrodla": zrodla}
 
     async def cofnij(self, dane: dict[str, Any]) -> str:
         """Cofa wcześniej zapisany element na podstawie słownika zwróconego przy dodaniu."""

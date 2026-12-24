@@ -1,0 +1,18 @@
+services:
+  pamiec:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PAMIEC_PORT: "8095"
+      PAMIEC_DB: "/app/data/pamiec.db"
+    ports:
+      - "${PAMIEC_PORT:-8095}:8095"
+    volumes:
+      - pamiec_dane:/app/data
+
+volumes:
+  pamiec_dane:

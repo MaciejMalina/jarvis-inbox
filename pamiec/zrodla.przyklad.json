@@ -1,0 +1,15 @@
+{
+  "cel": "sciezka/do/Nextcloud/Pamiec",
+  "zrodla": [
+    {
+      "nazwa": "notatki",
+      "katalog": "sciezka/do/moich-notatek",
+      "wzorce": ["**/*.md", "**/*.txt"]
+    },
+    {
+      "nazwa": "projekty",
+      "katalog": "sciezka/do/projektow",
+      "wzorce": ["README.md", "**/README.md", "docs/**/*.md"]
+    }
+  ]
+}

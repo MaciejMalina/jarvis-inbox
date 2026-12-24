@@ -435,7 +435,11 @@ def rozpoznaj(
         tytul = _wyczysc_tytul(czysty, zapas)
         return Wynik(kategoria=kat, tytul=tytul, termin=None, pewne=True)
 
-    # 2. Pytania (znak zapytania na końcu lub słowo pytające na początku).
+    # 2. Pytania (znak zapytania na początku/końcu lub słowo pytające na początku).
+    if czysty.startswith("?"):
+        bez_znaku = czysty.lstrip("?").strip()
+        if bez_znaku:
+            return Wynik(kategoria="pytanie", tytul=bez_znaku[:300], termin=None, pewne=True)
     if czysty.endswith("?") or _PYTANIE_START_RE.search(czysty):
         return Wynik(kategoria="pytanie", tytul=czysty[:300], termin=None, pewne=True)
 

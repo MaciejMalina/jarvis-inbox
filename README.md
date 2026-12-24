@@ -10,7 +10,8 @@ Automatycznie obsługiwane kategorie:
 - `notatka` — plik `.md` w folderze `Skrzynka` na Nextcloudzie (WebDAV),
 - `dokument` — PDF i obrazy wysyłane do Paperless-ngx 2.20 (z obsługą duplikatów i cofania),
 - `plik` — inne pliki (w tym np. HEIC) strumieniowo na Nextcloud do folderu `Skrzynka` (+ opcjonalny `.md` z opisem),
-- `film` — wyszukiwanie w Radarrze (linki IMDb/Filmweb lub tytuł) i wybór przyciskiem na Discordzie (seriale oraz `schowek` i `pytanie` zostają w kolejce jako `pozniej`).
+- `film` — wyszukiwanie w Radarrze (linki IMDb/Filmweb lub tytuł) i wybór przyciskiem na Discordzie (seriale oraz `schowek` zostają w kolejce jako `pozniej`),
+- `pytanie` — wyszukiwanie i odpowiedź na podstawie własnych notatek przez usługę `pamiec/` (również wiadomości zaczynające się od `?`; bez konfiguracji `PAMIEC_URL`/`PAMIEC_TOKEN` zostaje jako `pozniej`).
 
 ## Wymagania
 
@@ -37,6 +38,8 @@ Automatycznie obsługiwane kategorie:
 | `RADARR_URL` | *(puste)* | Adres Radarra (API v3 i sonda `/ping`). |
 | `RADARR_KEY` | *(puste)* | Klucz API Radarra (`X-Api-Key`). |
 | `RADARR_PROFIL` | *(puste — auto)* | Opcjonalne ID profilu jakości w Radarrze; puste wybiera najczęstszy profil w bibliotece. |
+| `PAMIEC_URL` | *(puste)* | Adres usługi Pamięci domowej (`pamiec/`, sonda `/zdrowie` i zapytania `/pytaj`). |
+| `PAMIEC_TOKEN` | *(puste)* | Token Bearer usługi Pamięci domowej (`Authorization: Bearer <t>`). |
 | `SKRZYNKA_DB` | `data/skrzynka.db` | Ścieżka bazy SQLite (obok powstają katalog `pliki/` i opcjonalnie `skrzynka.apk`). |
 | `SKRZYNKA_TS_LOGIN` | *(puste — wyłącza HTTP)* | Oczekiwana wartość nagłówka `Tailscale-User-Login` z `tailscale serve`. Gdy brak, serwer HTTP nie startuje. |
 | `SKRZYNKA_PORT` | `8088` | Lokalny port serwera HTTP (nasłuch wyłącznie na `localhost`). |
@@ -77,6 +80,14 @@ bibliotek zewnętrznych.
    await bot.load_extension("cogs.skrzynka")
    ```
 4. Upewnij się, że bot ma włączony intent `message_content` oraz uprawnienia do czytania wiadomości, dodawania reakcji i odpowiadania na kanale `DISCORD_CH_INBOX`.
+
+## Pamięć domowa (`pamiec/`)
+
+Usługa `pamiec/` indeksuje wybrane foldery z notatkami `.md` i `.txt` na Nextcloudzie (SQLite + FTS5 + embeddingi w Ollamie) i odpowiada na pytania wyłącznie na podstawie znalezionych fragmentów, zwracając linki do źródeł.
+
+- **Uruchomienie serwisu (Docker):** w katalogu `pamiec/` skopiuj `pamiec/.env.example` do `.env`, uzupełnij zmienne (`PAMIEC_TOKEN`, `PAMIEC_FOLDERY`, dane Nextclouda i `OLLAMA_URL`) i uruchom `docker compose up -d --build`. Endpointy: `GET /zdrowie`, `POST /pytaj`, `POST /indeksuj` (wymagają `Authorization: Bearer <PAMIEC_TOKEN>`, poza `/zdrowie`).
+- **Zbieracz na laptopa (`pamiec/zbierz.py`, tylko stdlib):** kopiuje wybrane pliki `.md`/`.txt` do folderu synchronizowanego z Nextcloudem, maskując sekrety przed zapisem i pomijając wrażliwe katalogi oraz pliki. Wzór konfiguracji: `pamiec/zrodla.przyklad.json`. Podgląd bez zmian: `python -m pamiec.zbierz zrodla.json --sucho`.
+- **Pytania w bocie:** ustaw `PAMIEC_URL` i `PAMIEC_TOKEN` w `.env` bota. Wiadomość rozpoznana jako `pytanie` (w tym zaczynająca się od `?`) budzi serwer w razie potrzeby i odpowiada z listą źródeł (bez przycisku cofania).
 
 ## Testy i pomiar trafności
 

@@ -572,6 +572,8 @@ class Skrzynka(commands.Cog):
 
         prefiks = f"🎤 „{transkrypcja}”\n" if transkrypcja else ""
         tresc = f"{prefiks}{wynik.komunikat}"
+        if wynik.kategoria == "pytanie" and len(tresc) >= 1900:
+            tresc = tresc[:1898].rstrip() + "…"
         widok: discord.ui.View | None = None
         if wynik.status == "zrobione" and wynik.cofnij:
             widok = WidokCofnij(zgl_id)
@@ -686,6 +688,8 @@ async def setup(bot: commands.Bot) -> None:
     radarr_url = os.environ.get("RADARR_URL", "")
     radarr_key = os.environ.get("RADARR_KEY", "")
     radarr_profil = os.environ.get("RADARR_PROFIL", "")
+    pamiec_url = os.environ.get("PAMIEC_URL", "")
+    pamiec_token = os.environ.get("PAMIEC_TOKEN", "")
     db_path = os.environ.get("SKRZYNKA_DB", "data/skrzynka.db")
 
     ts_login = os.environ.get("SKRZYNKA_TS_LOGIN", "").strip()
@@ -708,6 +712,8 @@ async def setup(bot: commands.Bot) -> None:
         radarr_url=radarr_url,
         radarr_key=radarr_key,
         radarr_profil=radarr_profil,
+        pamiec_url=pamiec_url,
+        pamiec_token=pamiec_token,
     )
     cfg_silnika = KonfigSilnika(
         panel_url=panel_url,
@@ -716,6 +722,7 @@ async def setup(bot: commands.Bot) -> None:
         nc_url=nc_url,
         paperless_url=paperless_url,
         radarr_url=radarr_url,
+        pamiec_url=pamiec_url,
     )
     cfg_serwera = KonfigSerwera(
         ts_login=ts_login,

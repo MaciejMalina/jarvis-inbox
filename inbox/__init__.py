@@ -20,6 +20,7 @@ KATEGORIE_WYKONYWANE: frozenset[str] = frozenset({
     "dokument",
     "plik",
     "film",
+    "pytanie",
 })
 
 KATEGORIE_V1: frozenset[str] = KATEGORIE_WYKONYWANE
