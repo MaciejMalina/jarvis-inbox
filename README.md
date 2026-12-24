@@ -54,6 +54,12 @@ zapewnia `tailscale serve` (doklejając nagłówek `Tailscale-User-Login`):
 tailscale serve --bg --https=8447 http://localhost:8088
 ```
 
+Aby działała zakładka **Panel** w aplikacji Android, udostępnij również panel przez `tailscale serve` na porcie `8448`:
+
+```bash
+tailscale serve --bg --https=8448 http://127.0.0.1:8084
+```
+
 Endpointy (wszystkie wymagają zgodnego `Tailscale-User-Login`):
 - `GET /zdrowie` — zwraca `{"ok": true}`,
 - `GET /apk` — serwuje `data/skrzynka.apk` do pobrania na telefon (404, gdy brak pliku),
@@ -77,9 +83,10 @@ Akceptowane są wyłącznie adresy ze schematem `http://` lub `https://` (pozost
 
 ## Budowanie aplikacji Android (`android/`)
 
-Aplikacja **Jarvis** (`pl.maciej.skrzynka`, wersja 2.0, minSdk 29, targetSdk 35) jest napisana w czystej Javie bez Gradle i bez
-bibliotek zewnętrznych. Posiada dolny pasek z dwiema zakładkami:
+Aplikacja **Jarvis** (`pl.maciej.skrzynka`, wersja 2.1, minSdk 29, targetSdk 35) jest napisana w czystej Javie bez Gradle i bez
+bibliotek zewnętrznych. Posiada dolny pasek z trzema zakładkami:
 - **Start** (domyślna) — `WebView` ładujący `<adres serwera>/start` (linki poza adresem serwera otwierają się w przeglądarce; przy braku połączenia wyświetlany jest natywny komunikat z przyciskiem „Spróbuj ponownie”),
+- **Panel** — osobny `WebView` ładowany dopiero przy pierwszym otwarciu zakładki pod adresem `https://<host z adresu serwera>:8448/?telefon=1` (z własnym stanem, obsługą `localStorage`, nawigacją Wstecz i wstrzymywaniem przy przełączeniu na inną zakładkę),
 - **Wyślij** — formularz szybkiego wysyłania zgłoszeń oraz konfiguracja adresu serwera.
 
 Systemowe „Udostępnij” (`ShareActivity`) działa bez zmian. Nazwa pakietu, klucz podpisujący i nazwa pliku APK (`skrzynka.apk`) pozostają niezmienione.

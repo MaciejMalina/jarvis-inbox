@@ -15,46 +15,13 @@
         <FrameLayout
             android:id="@+id/kontener_start"
             android:layout_width="match_parent"
-            android:layout_height="match_parent">
+            android:layout_height="match_parent" />
 
-            <WebView
-                android:id="@+id/webview_start"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent" />
-
-            <ProgressBar
-                android:id="@+id/postep_start"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:visibility="gone" />
-
-            <LinearLayout
-                android:id="@+id/blad_start_widok"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="@color/tlo_okna"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:padding="24dp"
-                android:visibility="gone">
-
-                <TextView
-                    android:id="@+id/blad_start_tekst"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:textColor="@color/tekst_glowny"
-                    android:textSize="16sp" />
-
-                <Button
-                    android:id="@+id/przycisk_ponow_start"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:text="@string/przycisk_sprobuj_ponownie" />
-            </LinearLayout>
-        </FrameLayout>
+        <FrameLayout
+            android:id="@+id/kontener_panel"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
 
         <ScrollView
             android:id="@+id/kontener_wyslij"
@@ -172,6 +139,34 @@
                 android:gravity="center"
                 android:minHeight="52dp"
                 android:text="@string/zakladka_start"
+                android:textSize="15sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/zakladka_panel"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <View
+                android:id="@+id/wskaznik_panel"
+                android:layout_width="match_parent"
+                android:layout_height="3dp"
+                android:background="@color/zakladka_aktywna"
+                android:visibility="invisible" />
+
+            <TextView
+                android:id="@+id/etykieta_panel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:minHeight="52dp"
+                android:text="@string/zakladka_panel"
                 android:textSize="15sp" />
         </LinearLayout>
 

@@ -2,9 +2,12 @@ package pl.maciej.skrzynka;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.Uri;
 
-/** Przechowywanie adresu serwera Skrzynki w SharedPreferences. */
+/** Przechowywanie adresu serwera Skrzynki w SharedPreferences i budowanie adresów zakładek. */
 final class Konfig {
+    static final int PORT_PANELU = 8448;
+
     private static final String PREFS = "skrzynka_prefs";
     private static final String KLUCZ_SERWER = "adres_serwera";
 
@@ -33,5 +36,45 @@ final class Konfig {
                 .edit()
                 .putString(KLUCZ_SERWER, czysty)
                 .apply();
+    }
+
+    static String normalizujBaze(String adres) {
+        String baza = adres == null ? "" : adres.trim();
+        while (baza.endsWith("/")) {
+            baza = baza.substring(0, baza.length() - 1);
+        }
+        return baza;
+    }
+
+    static AdresStrony adresStart(String adresSerwera) {
+        String baza = normalizujBaze(adresSerwera);
+        Uri uri = Uri.parse(baza);
+        if (!baza.startsWith("https://") || uri.getHost() == null || uri.getHost().isEmpty()) {
+            return null;
+        }
+        return new AdresStrony(baza + "/start", uri);
+    }
+
+    static AdresStrony adresPanel(String adresSerwera) {
+        String baza = normalizujBaze(adresSerwera);
+        Uri uri = Uri.parse(baza);
+        String host = uri.getHost();
+        if (!baza.startsWith("https://") || host == null || host.isEmpty()) {
+            return null;
+        }
+        String hostDoUri =
+                (host.contains(":") && !host.startsWith("[")) ? ("[" + host + "]") : host;
+        String origin = "https://" + hostDoUri + ":" + PORT_PANELU;
+        return new AdresStrony(origin + "/?telefon=1", Uri.parse(origin));
+    }
+
+    static final class AdresStrony {
+        final String url;
+        final Uri origin;
+
+        AdresStrony(String url, Uri origin) {
+            this.url = url;
+            this.origin = origin;
+        }
     }
 }

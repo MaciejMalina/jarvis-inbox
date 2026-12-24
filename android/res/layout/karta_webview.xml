@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <WebView
+        android:id="@+id/karta_webview"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:saveEnabled="false"
+        android:visibility="gone" />
+
+    <ProgressBar
+        android:id="@+id/karta_postep"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:saveEnabled="false"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/karta_blad_widok"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/tlo_okna"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="24dp"
+        android:saveEnabled="false"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/karta_blad_tekst"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:saveEnabled="false"
+            android:textColor="@color/tekst_glowny"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/karta_przycisk_ponow"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:saveEnabled="false"
+            android:text="@string/przycisk_sprobuj_ponownie" />
+    </LinearLayout>
+</merge>
