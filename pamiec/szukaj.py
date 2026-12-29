@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import math
 import operator
@@ -11,7 +10,7 @@ import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
-from .indeks import BazaPamieci, EmbedFn, rozpakuj_wektor
+from .indeks import BazaPamieci, EmbedFn
 
 log = logging.getLogger(__name__)
 
@@ -77,32 +76,6 @@ def podobienstwo_kosinusowe(a: Sequence[float], b: Sequence[float]) -> float:
     return iloczyn / (norma_a * norma_b)
 
 
-def _ranking_kosinusowy(
-    wektor_pytania: Sequence[float],
-    wiersze: Sequence[dict[str, object]],
-) -> dict[int, float]:
-    dl_q = len(wektor_pytania)
-    norma_q = math.sqrt(sum(map(operator.mul, wektor_pytania, wektor_pytania)))
-    if dl_q == 0 or norma_q == 0.0:
-        return {}
-
-    wyniki: dict[int, float] = {}
-    for w in wiersze:
-        blob = w["embedding"]
-        if not isinstance(blob, (bytes, bytearray)):
-            continue
-        vec = rozpakuj_wektor(blob)
-        if len(vec) != dl_q:
-            continue
-        norma_v = math.sqrt(sum(map(operator.mul, vec, vec)))
-        if norma_v == 0.0:
-            wyniki[int(w["id"])] = 0.0  # type: ignore[arg-type]
-        else:
-            iloczyn = sum(map(operator.mul, wektor_pytania, vec))
-            wyniki[int(w["id"])] = iloczyn / (norma_q * norma_v)  # type: ignore[arg-type]
-    return wyniki
-
-
 async def szukaj(
     baza: BazaPamieci,
     pytanie: str,
@@ -123,23 +96,13 @@ async def szukaj(
     if not czyste:
         return []
 
-    wiersze = baza.pobierz_wszystkie_fragmenty()
-    if not wiersze:
+    if not baza.statystyki()["fragmenty"]:
         return []
 
-    wiersze_po_id = {int(w["id"]): w for w in wiersze}
-
-    # 1. Wyszukiwanie semantyczne (embedding pytania + podobieństwo kosinusowe).
     wektory = await embed_fn([czyste])
     wektor_pytania = wektory[0] if wektory else []
-    podobienstwa = await asyncio.to_thread(_ranking_kosinusowy, wektor_pytania, wiersze)
 
-    ranking_sem = sorted(
-        podobienstwa.items(),
-        key=lambda para: (-para[1], para[0]),
-    )[:limit_kandydatow]
-
-    # 2. Wyszukiwanie pełnotekstowe FTS5 (BM25).
+    # 1. Wyszukiwanie pełnotekstowe FTS5 (BM25).
     zapytanie_fts = zbuduj_zapytanie_fts(czyste)
     ranking_fts: list[tuple[int, float]] = []
     if zapytanie_fts:
@@ -149,13 +112,22 @@ async def szukaj(
             log.warning("Błąd zapytania FTS5 (%s): %s", zapytanie_fts, exc)
             ranking_fts = []
 
+    # 2. Wyszukiwanie semantyczne (cache macierzy wektorów).
+    ranking_sem, podobienstwa = await baza.wektory.ranking(
+        wektor_pytania, limit_kandydatow, [frag_id for frag_id, _ in ranking_fts]
+    )
+
     # 3. Scalenie metodą Reciprocal Rank Fusion (RRF).
     punkty_rrf: dict[int, float] = {}
-    for pozycja, (frag_id, _) in enumerate(ranking_sem, start=1):
+    for pozycja, frag_id in enumerate(ranking_sem, start=1):
         punkty_rrf[frag_id] = punkty_rrf.get(frag_id, 0.0) + 1.0 / (rrf_k + pozycja)
     for pozycja, (frag_id, _) in enumerate(ranking_fts, start=1):
-        if frag_id in wiersze_po_id:
-            punkty_rrf[frag_id] = punkty_rrf.get(frag_id, 0.0) + 1.0 / (rrf_k + pozycja)
+        punkty_rrf[frag_id] = punkty_rrf.get(frag_id, 0.0) + 1.0 / (rrf_k + pozycja)
+
+    # Teksty czytamy tylko dla kandydatów i ich następników (do doklejenia).
+    wiersze_po_id = baza.pobierz_fragmenty_po_id(
+        sorted({i for frag_id in punkty_rrf for i in (frag_id, frag_id + 1)})
+    )
 
     posortowane = sorted(
         punkty_rrf.items(),
@@ -165,7 +137,9 @@ async def szukaj(
     wybrane: list[WynikSzukania] = []
     licznik_pliku: dict[str, int] = {}
     for frag_id, wynik_rrf in posortowane:
-        w = wiersze_po_id[frag_id]
+        w = wiersze_po_id.get(frag_id)
+        if w is None:  # usunięty w trakcie indeksowania
+            continue
         sciezka = str(w["sciezka"])
         if licznik_pliku.get(sciezka, 0) >= max_na_plik:
             continue

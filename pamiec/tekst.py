@@ -11,22 +11,31 @@ from pathlib import PurePosixPath
 
 ZAMIANA_SEKRETU = "[UKRYTO]"
 
-DOZWOLONE_ROZSZ: frozenset[str] = frozenset({".md", ".txt"})
-MAX_ROZMIAR_PLIKU = 500 * 1024  # 500 KiB
+DOZWOLONE_ROZSZ: frozenset[str] = frozenset({".md", ".txt"})  # zbieracz
+DOZWOLONE_ROZSZ_SERWISU: frozenset[str] = DOZWOLONE_ROZSZ | {".pdf", ".docx"}  # Nextcloud
+MAX_ROZMIAR_PLIKU = 500 * 1024  # 500 KiB (.md/.txt)
+MAX_ROZMIAR_DOKUMENTU = 25 * 1024 * 1024  # .pdf/.docx
 
 POMIJANE_SEGMENTY: frozenset[str] = frozenset({
     "sekrety",
     "secrets",
     "node_modules",
     "venv",
+    "vendor",
+    "bin",
+    "obj",
+    "dist",
+    "build",
+    "__pycache__",
+    "site-packages",
+    "photos",
+    "kopia bazy metal-mix",
 })
 
 POMIJANE_SEGMENTY_ZBIERACZA: frozenset[str] = frozenset({
     ".git",
-    "__pycache__",
     ".pytest_cache",
     ".venv",
-    "site-packages",
 })
 
 POMIJANE_FRAZY_NAZWY: tuple[str, ...] = (
@@ -117,7 +126,12 @@ _NAGLOWEK_RE = re.compile(r"^(#{1,6})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$")
 _OGR_KODU_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})")
 
 
-def czy_pominac_segment(segment: str, *, tryb_zbieracza: bool = False) -> bool:
+def czy_pominac_segment(
+    segment: str,
+    *,
+    tryb_zbieracza: bool = False,
+    dodatkowe: frozenset[str] = frozenset(),
+) -> bool:
     """Sprawdza, czy dany segment ścieżki (katalog lub plik) powinien zostać pominięty."""
     czysty = segment.strip()
     if not czysty:
@@ -125,7 +139,7 @@ def czy_pominac_segment(segment: str, *, tryb_zbieracza: bool = False) -> bool:
     if czysty.startswith("."):
         return True
     niski = czysty.casefold()
-    if niski in POMIJANE_SEGMENTY:
+    if niski in POMIJANE_SEGMENTY or niski in dodatkowe:
         return True
     if tryb_zbieracza:
         if niski in POMIJANE_SEGMENTY_ZBIERACZA:
@@ -135,16 +149,27 @@ def czy_pominac_segment(segment: str, *, tryb_zbieracza: bool = False) -> bool:
     return False
 
 
-def czy_pominac_nazwe_pliku(nazwa: str) -> bool:
+def czy_wrazliwa_nazwa(nazwa: str) -> bool:
+    """Czy nazwa pliku lub tytuł dokumentu zawiera frazę sugerującą sekrety."""
+    niski = nazwa.casefold()
+    return any(fraza in niski for fraza in POMIJANE_FRAZY_NAZWY)
+
+
+def limit_rozmiaru(sciezka: str) -> int:
+    rozsz = PurePosixPath(sciezka.casefold()).suffix
+    return MAX_ROZMIAR_DOKUMENTU if rozsz in (".pdf", ".docx") else MAX_ROZMIAR_PLIKU
+
+
+def czy_pominac_nazwe_pliku(nazwa: str, rozszerzenia: frozenset[str] = DOZWOLONE_ROZSZ) -> bool:
     """Sprawdza, czy nazwa pliku powinna zostać pominięta ze względu na rozszerzenie lub wrażliwą nazwę."""
     czysty = nazwa.strip()
     if not czysty or czysty.startswith("."):
         return True
     niski = czysty.casefold()
-    if any(fraza in niski for fraza in POMIJANE_FRAZY_NAZWY):
+    if czy_wrazliwa_nazwa(niski):
         return True
     rozsz = PurePosixPath(niski).suffix
-    return rozsz not in DOZWOLONE_ROZSZ
+    return rozsz not in rozszerzenia
 
 
 def czy_pominac_sciezke(
@@ -152,7 +177,8 @@ def czy_pominac_sciezke(
     rozmiar: int | None = None,
     *,
     tryb_zbieracza: bool = False,
-    max_rozmiar: int = MAX_ROZMIAR_PLIKU,
+    rozszerzenia: frozenset[str] = DOZWOLONE_ROZSZ,
+    dodatkowe: frozenset[str] = frozenset(),
 ) -> bool:
     """Wspólna funkcja reguł pomijania plików (dla serwisu Nextcloud i zbieracza na laptopie)."""
     znormalizowana = (sciezka or "").replace("\\", "/").strip("/")
@@ -164,16 +190,16 @@ def czy_pominac_sciezke(
 
     # Wszystkie katalogi na ścieżce muszą przejść filtr segmentów.
     for katalog in segmenty[:-1]:
-        if czy_pominac_segment(katalog, tryb_zbieracza=tryb_zbieracza):
+        if czy_pominac_segment(katalog, tryb_zbieracza=tryb_zbieracza, dodatkowe=dodatkowe):
             return True
 
     nazwa = segmenty[-1]
-    if czy_pominac_segment(nazwa, tryb_zbieracza=tryb_zbieracza):
+    if czy_pominac_segment(nazwa, tryb_zbieracza=tryb_zbieracza, dodatkowe=dodatkowe):
         return True
-    if czy_pominac_nazwe_pliku(nazwa):
+    if czy_pominac_nazwe_pliku(nazwa, rozszerzenia):
         return True
 
-    if rozmiar is not None and rozmiar > max_rozmiar:
+    if rozmiar is not None and rozmiar > limit_rozmiaru(nazwa):
         return True
 
     return False

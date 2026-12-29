@@ -2,16 +2,27 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 from urllib.parse import quote, unquote, urlparse
 
 import aiohttp
 
-from .tekst import MAX_ROZMIAR_PLIKU, czy_pominac_sciezke, czy_pominac_segment
+from .ekstrakcja import UszkodzonyPlik, wyciagnij_tekst
+from .tekst import (
+    DOZWOLONE_ROZSZ_SERWISU,
+    czy_pominac_sciezke,
+    czy_pominac_segment,
+    limit_rozmiaru,
+)
 
 log = logging.getLogger(__name__)
+
+PREFIKS_PAPERLESS = "pl:"  # fileid dokumentów z Paperless (patrz paperless.py)
+TIMEOUT_DOKUMENTU_S = 300.0
 
 _PROPFIND_BODY = (
     '<?xml version="1.0" encoding="utf-8"?>'
@@ -76,6 +87,7 @@ def _parsuj_multistatus(
     xml_tekst: str,
     nc_user: str,
     biezacy_katalog: str,
+    pomijaj: frozenset[str] = frozenset(),
 ) -> tuple[list[str], list[PlikNC]]:
     """Parsuje odpowiedź XML 207 Multi-Status z PROPFIND Depth: 1."""
     root = ET.fromstring(xml_tekst)
@@ -111,7 +123,7 @@ def _parsuj_multistatus(
 
         if czy_katalog:
             segmenty = [s for s in wzgledna.split("/") if s]
-            if not any(czy_pominac_segment(s) for s in segmenty):
+            if not any(czy_pominac_segment(s, dodatkowe=pomijaj) for s in segmenty):
                 podkatalogi.append(wzgledna)
             continue
 
@@ -121,7 +133,9 @@ def _parsuj_multistatus(
         except ValueError:
             rozmiar = 0
 
-        if czy_pominac_sciezke(wzgledna, rozmiar=rozmiar):
+        if czy_pominac_sciezke(
+            wzgledna, rozmiar=rozmiar, rozszerzenia=DOZWOLONE_ROZSZ_SERWISU, dodatkowe=pomijaj
+        ):
             continue
 
         fileid = (prop.findtext("oc:fileid", default="", namespaces=_NS) or "").strip()
@@ -148,12 +162,14 @@ class KlientNextcloud:
         nc_user: str,
         nc_pass: str,
         timeout_s: float = 30.0,
+        pomijaj: frozenset[str] = frozenset(),
     ) -> None:
         self.session = session
         self.nc_url = (nc_url or "").strip().rstrip("/")
         self.nc_user = (nc_user or "").strip()
         self.nc_pass = nc_pass or ""
         self.timeout_s = timeout_s
+        self.pomijaj = frozenset(s.strip().casefold() for s in pomijaj if s.strip())
 
     @property
     def dav_root(self) -> str:
@@ -190,14 +206,14 @@ class KlientNextcloud:
             if resp.status not in (200, 207):
                 resp.raise_for_status()
             xml_tekst = await resp.text()
-        return _parsuj_multistatus(xml_tekst, self.nc_user, katalog)
+        return _parsuj_multistatus(xml_tekst, self.nc_user, katalog, self.pomijaj)
 
     async def listuj_folder(self, folder: str) -> list[PlikNC]:
-        """Rekurencyjnie (PROPFIND Depth: 1) listuje dozwolone pliki .md/.txt w podanym folderze."""
+        """Rekurencyjnie (PROPFIND Depth: 1) listuje dozwolone pliki .md/.txt/.pdf/.docx w podanym folderze."""
         start = (folder or "").replace("\\", "/").strip("/")
         if start:
             segmenty = [s for s in start.split("/") if s]
-            if any(czy_pominac_segment(s) for s in segmenty):
+            if any(czy_pominac_segment(s, dodatkowe=self.pomijaj) for s in segmenty):
                 return []
 
         kolejka: list[str] = [start]
@@ -225,16 +241,22 @@ class KlientNextcloud:
         return wynik
 
     async def pobierz_plik(self, sciezka: str) -> str:
-        """Pobiera treść tekstową pliku (z kontrolą maksymalnego rozmiaru 500 KiB)."""
+        """Pobiera plik i zwraca jego tekst (limity: md/txt 500 KiB, pdf/docx 25 MiB)."""
         url = self._url_sciezki(sciezka, katalog=False)
-        timeout = aiohttp.ClientTimeout(total=self.timeout_s)
+        rozsz = PurePosixPath(sciezka.casefold()).suffix
+        binarny = rozsz in (".pdf", ".docx")
+        limit = limit_rozmiaru(sciezka)
+        timeout = aiohttp.ClientTimeout(total=TIMEOUT_DOKUMENTU_S if binarny else self.timeout_s)
+        dane = bytearray()
         async with self.session.get(url, auth=self._auth(), timeout=timeout) as resp:
             resp.raise_for_status()
-            dane = await resp.read()
-        if len(dane) > MAX_ROZMIAR_PLIKU:
-            raise ValueError(
-                f"Plik {sciezka} przekracza limit rozmiaru ({len(dane)} > {MAX_ROZMIAR_PLIKU} B)."
-            )
+            async for porcja in resp.content.iter_chunked(64 * 1024):
+                dane += porcja
+                if len(dane) > limit:
+                    blad = UszkodzonyPlik if binarny else ValueError
+                    raise blad(f"Plik {sciezka} przekracza limit rozmiaru ({limit} B).")
+        if binarny:
+            return await asyncio.to_thread(wyciagnij_tekst, rozsz, bytes(dane))
         try:
             return dane.decode("utf-8-sig")
         except UnicodeDecodeError:

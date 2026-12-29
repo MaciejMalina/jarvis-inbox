@@ -26,12 +26,15 @@ from .indeks import (
     oblicz_embeddingi,
 )
 from .nextcloud import KlientNextcloud
-from .odpowiedz import DOMYSLNY_MODEL_CHAT, odpowiedz_na_pytanie
+from .odpowiedz import DOMYSLNY_MODEL_CHAT, link_fragmentu, odpowiedz_na_pytanie
+from .paperless import FOLDER_PAPERLESS, KlientPaperless
 from .szukaj import WynikSzukania, szukaj
 
 log = logging.getLogger(__name__)
 
 MAX_DLUGOSC_PYTANIA = 1000
+MAX_FRAGMENTOW_SZUKAJ = 15
+DOMYSLNIE_FRAGMENTOW_SZUKAJ = 8
 DOMYSLNY_PORT = 8095
 DOMYSLNY_INTERWAL_MIN = 360
 
@@ -53,6 +56,18 @@ class KonfigPamieci:
     link_baza: str = ""
     co_ile_min: int = DOMYSLNY_INTERWAL_MIN
     indeksuj_na_starcie: bool = True
+    paperless_url: str = ""
+    paperless_token: str = ""
+    paperless_link_baza: str = ""
+    pomijaj: tuple[str, ...] = ()
+
+    @property
+    def paperless_wlaczony(self) -> bool:
+        return bool(self.paperless_url and self.paperless_token)
+
+    @property
+    def sa_zrodla(self) -> bool:
+        return bool(self.foldery) or self.paperless_wlaczony
 
     @classmethod
     def z_env(cls, env: dict[str, str] | None = None) -> KonfigPamieci:
@@ -86,6 +101,10 @@ class KonfigPamieci:
             model_chat=src.get("PAMIEC_MODEL", "").strip() or DOMYSLNY_MODEL_CHAT,
             link_baza=src.get("PAMIEC_LINK_BAZA", "").strip(),
             co_ile_min=co_ile_min,
+            paperless_url=src.get("PAPERLESS_URL", "").strip(),
+            paperless_token=src.get("PAPERLESS_TOKEN", "").strip(),
+            paperless_link_baza=src.get("PAPERLESS_LINK_BAZA", "").strip(),
+            pomijaj=tuple(s.strip() for s in src.get("PAMIEC_POMIJAJ", "").split(",") if s.strip()),
         )
 
 
@@ -110,6 +129,7 @@ class SerwerPamieci:
         *,
         baza: BazaPamieci | None = None,
         zrodlo: ZrodloPlikow | None = None,
+        paperless: ZrodloPlikow | None = None,
         embed_fn: EmbedFn | None = None,
         odpowiedz_fn: OdpowiedzFn | None = None,
         zegar_fn: Callable[[], datetime] | None = None,
@@ -122,6 +142,7 @@ class SerwerPamieci:
         self._baza_wlasna = baza is None
         self.baza = baza if baza is not None else BazaPamieci(Path(cfg.db_path))
         self._zrodlo_zewn = zrodlo
+        self._paperless_zewn = paperless
         self._embed_zewn = embed_fn
         self._odpowiedz_zewn = odpowiedz_fn
         self._zegar_fn = zegar_fn or (lambda: datetime.now(timezone.utc))
@@ -151,7 +172,26 @@ class SerwerPamieci:
             raise RuntimeError("Sesja HTTP nie została zainicjalizowana.")
         if not self.cfg.nc_url or not self.cfg.nc_user:
             raise RuntimeError("Brak konfiguracji Nextclouda (NC_URL / NC_USER).")
-        return KlientNextcloud(self.session, self.cfg.nc_url, self.cfg.nc_user, self.cfg.nc_pass)
+        return KlientNextcloud(
+            self.session,
+            self.cfg.nc_url,
+            self.cfg.nc_user,
+            self.cfg.nc_pass,
+            pomijaj=frozenset(self.cfg.pomijaj),
+        )
+
+    def _zrodla_paperless(self) -> list[tuple[ZrodloPlikow, str]]:
+        if not self.cfg.paperless_wlaczony:
+            return []
+        if self._paperless_zewn is not None:
+            return [(self._paperless_zewn, FOLDER_PAPERLESS)]
+        if self.session is None:
+            raise RuntimeError("Sesja HTTP nie została zainicjalizowana.")
+        klient = KlientPaperless(self.session, self.cfg.paperless_url, self.cfg.paperless_token)
+        return [(klient, FOLDER_PAPERLESS)]
+
+    def _paperless_link_baza(self) -> str:
+        return self.cfg.paperless_link_baza or self.cfg.paperless_url
 
     async def _oblicz_embeddingi(self, teksty: Sequence[str]) -> list[list[float]]:
         if self._embed_zewn is not None:
@@ -186,6 +226,7 @@ class SerwerPamieci:
             fragmenty,
             link_baza=self.cfg.link_baza,
             nc_url=self.cfg.nc_url,
+            paperless_baza=self._paperless_link_baza(),
         )
 
     def czy_indeksuje(self) -> bool:
@@ -199,11 +240,12 @@ class SerwerPamieci:
             return None
         async with self._indeks_lock:
             self._ostatnia_proba = self._zegar_fn()
-            if not self.cfg.foldery:
-                log.info("Brak skonfigurowanych folderów PAMIEC_FOLDERY — pomijam indeksowanie.")
+            if not self.cfg.sa_zrodla:
+                log.info("Brak PAMIEC_FOLDERY i Paperless — pomijam indeksowanie.")
                 return WynikIndeksowania()
             try:
-                zrodlo = self._pobierz_zrodlo()
+                # Bez folderów Nextcloud nie musi być skonfigurowany.
+                zrodlo = self._pobierz_zrodlo() if self.cfg.foldery else None
                 wynik = await indeksuj(
                     self.baza,
                     zrodlo,
@@ -211,6 +253,7 @@ class SerwerPamieci:
                     self._oblicz_embeddingi,
                     model_embed=self.cfg.model_embed,
                     teraz_fn=self._zegar_fn,
+                    dodatkowe_zrodla=self._zrodla_paperless(),
                 )
                 log.info(
                     "Indeksowanie zakończone: skan=%d, dod=%d, akt=%d, reembed=%d, usun=%d, pom=%d, bledy=%d",
@@ -238,7 +281,7 @@ class SerwerPamieci:
         return True
 
     def _czy_nalezy_indeksowac(self) -> bool:
-        if self.czy_indeksuje() or not self.cfg.foldery:
+        if self.czy_indeksuje() or not self.cfg.sa_zrodla:
             return False
         teraz = self._zegar_fn()
         interwal = timedelta(minutes=self.cfg.co_ile_min)
@@ -283,7 +326,10 @@ class SerwerPamieci:
             status=202,
         )
 
-    async def _pytaj_handler(self, request: web.Request) -> web.Response:
+    async def _wczytaj_pytanie(
+        self, request: web.Request
+    ) -> tuple[str, dict[str, Any]] | web.Response:
+        """Autoryzacja i walidacja wspólna dla /pytaj i /szukaj."""
         if not self._autoryzacja_ok(request):
             return web.json_response({"ok": False, "blad": "Brak uprawnień."}, status=401)
         try:
@@ -309,6 +355,42 @@ class SerwerPamieci:
                 {"ok": False, "blad": f"Pytanie przekracza limit {MAX_DLUGOSC_PYTANIA} znaków."},
                 status=400,
             )
+        return pytanie, dane
+
+    async def _szukaj_handler(self, request: web.Request) -> web.Response:
+        wejscie = await self._wczytaj_pytanie(request)
+        if isinstance(wejscie, web.Response):
+            return wejscie
+        pytanie, dane = wejscie
+        ile = dane.get("ile", DOMYSLNIE_FRAGMENTOW_SZUKAJ)
+        if type(ile) is not int or not 1 <= ile <= MAX_FRAGMENTOW_SZUKAJ:
+            return web.json_response(
+                {"ok": False, "blad": f"Pole 'ile' musi być liczbą od 1 do {MAX_FRAGMENTOW_SZUKAJ}."},
+                status=400,
+            )
+        try:
+            fragmenty = await szukaj(self.baza, pytanie, self._oblicz_embeddingi, limit=ile)
+        except Exception as exc:
+            log.warning("Błąd obsługi zapytania /szukaj: %s", exc)
+            return web.json_response({"ok": False, "blad": "Nie udało się wyszukać."}, status=502)
+        return web.json_response({
+            "fragmenty": [
+                {
+                    "sciezka": f.sciezka,
+                    "tekst": f.tekst,
+                    "link": link_fragmentu(
+                        f, self.cfg.link_baza, self.cfg.nc_url, self._paperless_link_baza()
+                    ),
+                }
+                for f in fragmenty
+            ]
+        })
+
+    async def _pytaj_handler(self, request: web.Request) -> web.Response:
+        wejscie = await self._wczytaj_pytanie(request)
+        if isinstance(wejscie, web.Response):
+            return wejscie
+        pytanie, _ = wejscie
 
         try:
             fragmenty = await szukaj(self.baza, pytanie, self._oblicz_embeddingi)
@@ -328,7 +410,7 @@ class SerwerPamieci:
     async def _on_startup(self, app: web.Application) -> None:
         _ = app
         self.session = aiohttp.ClientSession()
-        if self.cfg.indeksuj_na_starcie and self.cfg.foldery:
+        if self.cfg.indeksuj_na_starcie and self.cfg.sa_zrodla:
             self.uruchom_indeksowanie_w_tle()
         self._harmonogram_task = asyncio.create_task(self._petla_harmonogramu())
 
@@ -350,6 +432,7 @@ class SerwerPamieci:
         app = web.Application()
         app.router.add_get("/zdrowie", self._zdrowie)
         app.router.add_post("/pytaj", self._pytaj_handler)
+        app.router.add_post("/szukaj", self._szukaj_handler)
         app.router.add_post("/indeksuj", self._indeksuj_handler)
         app.on_startup.append(self._on_startup)
         app.on_cleanup.append(self._on_cleanup)

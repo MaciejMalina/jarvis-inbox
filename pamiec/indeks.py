@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import sqlite3
 import sys
@@ -14,8 +15,10 @@ from typing import Any, Protocol
 
 import aiohttp
 
+from .ekstrakcja import BrakTekstu, UszkodzonyPlik
 from .nextcloud import FolderNieIstnieje, PlikNC
 from .tekst import potnij, zamaskuj
+from .wektory import CacheWektorow
 
 log = logging.getLogger(__name__)
 
@@ -40,6 +43,7 @@ CREATE TABLE IF NOT EXISTS fragmenty (
     model_embed TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_fragmenty_plik_id ON fragmenty(plik_id);
+CREATE INDEX IF NOT EXISTS idx_fragmenty_plik_model ON fragmenty(plik_id, model_embed);
 
 CREATE VIRTUAL TABLE IF NOT EXISTS fragmenty_fts USING fts5(
     sciezka,
@@ -139,6 +143,14 @@ class BazaPamieci:
             self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.executescript(_SCHEMA_SQL)
         self._conn.commit()
+        # Licznik zmian i id przeliczonych w miejscu — do unieważniania cache wektorów.
+        self.wersja = 0
+        self.zmienione_wektory: set[int] = set()
+        self.wektory = CacheWektorow(self)
+
+    @property
+    def polaczenie(self) -> sqlite3.Connection:
+        return self._conn
 
     def zamknij(self) -> None:
         self._conn.close()
@@ -202,6 +214,8 @@ class BazaPamieci:
                     "UPDATE fragmenty SET embedding = ?, model_embed = ? WHERE id = ?",
                     (blob, model_embed, frag_id),
                 )
+        self.zmienione_wektory.update(frag_id for frag_id, _ in embeddingi)
+        self.wersja += 1
 
     def zapisz_plik(
         self,
@@ -247,6 +261,7 @@ class BazaPamieci:
                     "INSERT INTO fragmenty_fts (rowid, sciezka, tekst) VALUES (?, ?, ?)",
                     (frag_id, sciezka, tekst),
                 )
+        self.wersja += 1
         return plik_id
 
     def usun_plik(self, sciezka: str) -> bool:
@@ -264,6 +279,7 @@ class BazaPamieci:
             )
             self._conn.execute("DELETE FROM fragmenty WHERE plik_id = ?", (plik_id,))
             self._conn.execute("DELETE FROM pliki WHERE id = ?", (plik_id,))
+        self.wersja += 1
         return True
 
     def pobierz_wszystkie_fragmenty(self) -> list[dict[str, Any]]:
@@ -276,6 +292,20 @@ class BazaPamieci:
             """
         ).fetchall()
         return [dict(r) for r in rows]
+
+    def pobierz_fragmenty_po_id(self, ids: Sequence[int]) -> dict[int, dict[str, Any]]:
+        """Teksty i metadane wyłącznie wskazanych fragmentów (bez embeddingów)."""
+        znaki = ",".join("?" * len(ids))
+        rows = self._conn.execute(
+            f"""
+            SELECT f.id, f.plik_id, p.sciezka, p.fileid, f.tekst
+            FROM fragmenty f
+            JOIN pliki p ON p.id = f.plik_id
+            WHERE f.id IN ({znaki})
+            """,
+            list(ids),
+        ).fetchall()
+        return {int(r["id"]): dict(r) for r in rows}
 
     def szukaj_fts(self, zapytanie_fts: str, limit: int = 50) -> list[tuple[int, float]]:
         if not zapytanie_fts.strip():
@@ -304,18 +334,17 @@ async def indeksuj(
     embed_fn: EmbedFn,
     model_embed: str = DOMYSLNY_MODEL_EMBED,
     teraz_fn: Callable[[], datetime] | None = None,
+    dodatkowe_zrodla: Sequence[tuple[ZrodloPlikow, str]] = (),
 ) -> WynikIndeksowania:
-    """Wykonuje przyrostowe indeksowanie skonfigurowanych folderów z Nextclouda."""
+    """Przyrostowo indeksuje foldery z `zrodlo` (Nextcloud) oraz `dodatkowe_zrodla` (np. Paperless)."""
     wynik = WynikIndeksowania()
-    znalezione: dict[str, PlikNC] = {}
+    znalezione: dict[str, tuple[PlikNC, ZrodloPlikow]] = {}
     zegar = teraz_fn or (lambda: datetime.now(timezone.utc))
 
-    for folder in foldery:
-        czysta = folder.strip()
-        if not czysta:
-            continue
+    do_listowania = [(zrodlo, f.strip()) for f in foldery if f.strip()]
+    for zrodlo_folderu, czysta in [*dodatkowe_zrodla, *do_listowania]:  # Paperless najpierw
         try:
-            pliki = await zrodlo.listuj_folder(czysta)
+            pliki = await zrodlo_folderu.listuj_folder(czysta)
         except FolderNieIstnieje:
             log.warning("Folder nie istnieje w Nextcloudzie (404), pomijam: %s", czysta)
             continue
@@ -326,12 +355,13 @@ async def indeksuj(
             continue
 
         for p in pliki:
-            znalezione[p.sciezka] = p
+            znalezione[p.sciezka] = (p, zrodlo_folderu)
 
     wynik.przeskanowane = len(znalezione)
     istniejace = baza.pobierz_pliki()
 
-    for sciezka, plik in znalezione.items():
+    for sciezka, (plik, zrodlo_pliku) in znalezione.items():
+        await asyncio.sleep(0)  # oddaj pętlę zapytaniom także przy długich seriach bez zmian
         stary = istniejace.get(sciezka)
         if stary is not None and stary["etag"] == plik.etag:
             plik_id = int(stary["id"])
@@ -360,9 +390,17 @@ async def indeksuj(
 
         # Nowy albo zmieniony plik.
         try:
-            surowa = await zrodlo.pobierz_plik(sciezka)
-            bezpieczna = zamaskuj(surowa)
-            kawalki = potnij(bezpieczna)
+            bez_tekstu = False
+            uszkodzony = False
+            try:
+                surowa = await zrodlo_pliku.pobierz_plik(sciezka)
+            except BrakTekstu:
+                surowa, bez_tekstu = "", True
+            except UszkodzonyPlik as exc:
+                # Zapamiętujemy etag bez fragmentów, żeby nie pobierać tego pliku w kółko.
+                log.warning("Pomijam uszkodzony plik %s: %s", sciezka, exc)
+                surowa, uszkodzony = "", True
+            kawalki = await asyncio.to_thread(lambda: potnij(zamaskuj(surowa)))
             if kawalki:
                 wejscia = [_tekst_do_embeddingu(sciezka, k) for k in kawalki]
                 wektory = await embed_fn(wejscia)
@@ -381,7 +419,11 @@ async def indeksuj(
                 model_embed=model_embed,
                 czas_iso=czas_iso,
             )
-            if stary is None:
+            if uszkodzony:
+                wynik.bledy += 1
+            elif bez_tekstu:
+                wynik.pominiete += 1
+            elif stary is None:
                 wynik.dodane += 1
             else:
                 wynik.zaktualizowane += 1
@@ -392,6 +434,7 @@ async def indeksuj(
     # Usuwamy brakujące pliki wyłącznie wtedy, gdy listowanie wszystkich (istniejących) folderów się powiodło.
     if wynik.pelne_listowanie:
         for sciezka in list(istniejace):
+            await asyncio.sleep(0)
             if sciezka not in znalezione:
                 if baza.usun_plik(sciezka):
                     wynik.usuniete += 1

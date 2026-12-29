@@ -9,7 +9,8 @@ from typing import Any
 
 import aiohttp
 
-from .nextcloud import zbuduj_link
+from .nextcloud import PREFIKS_PAPERLESS, zbuduj_link
+from .paperless import zbuduj_link_paperless
 from .szukaj import WynikSzukania
 
 DOMYSLNY_MODEL_CHAT = "qwen3.5:4b"
@@ -50,16 +51,28 @@ def _czy_brak_odpowiedzi(odpowiedz: str) -> bool:
     return czysta == wzorzec
 
 
+def link_fragmentu(
+    frag: WynikSzukania,
+    link_baza: str = "",
+    nc_url: str = "",
+    paperless_baza: str = "",
+) -> str:
+    if frag.fileid.startswith(PREFIKS_PAPERLESS):
+        return zbuduj_link_paperless(frag.fileid[len(PREFIKS_PAPERLESS) :], paperless_baza)
+    return zbuduj_link(frag.fileid, link_baza=link_baza, nc_url=nc_url)
+
+
 def _zrodlo_z_fragmentu(
     frag: WynikSzukania,
     link_baza: str = "",
     nc_url: str = "",
+    paperless_baza: str = "",
 ) -> dict[str, str]:
     nazwa = PurePosixPath(frag.sciezka).name or frag.sciezka
     return {
         "nazwa": nazwa,
         "sciezka": frag.sciezka,
-        "link": zbuduj_link(frag.fileid, link_baza=link_baza, nc_url=nc_url),
+        "link": link_fragmentu(frag, link_baza, nc_url, paperless_baza),
     }
 
 
@@ -69,6 +82,7 @@ def parsuj_odpowiedz(
     *,
     link_baza: str = "",
     nc_url: str = "",
+    paperless_baza: str = "",
 ) -> dict[str, Any]:
     """Czyści odpowiedź modelu, sprawdza niepustość i dobiera źródła (cytowane albo top 3)."""
     odpowiedz = usun_think(surowa)
@@ -94,13 +108,13 @@ def parsuj_odpowiedz(
             if frag.sciezka in dodane_sciezki:
                 continue
             dodane_sciezki.add(frag.sciezka)
-            zrodla.append(_zrodlo_z_fragmentu(frag, link_baza=link_baza, nc_url=nc_url))
+            zrodla.append(_zrodlo_z_fragmentu(frag, link_baza, nc_url, paperless_baza))
     else:
         for frag in fragmenty:
             if frag.sciezka in dodane_sciezki:
                 continue
             dodane_sciezki.add(frag.sciezka)
-            zrodla.append(_zrodlo_z_fragmentu(frag, link_baza=link_baza, nc_url=nc_url))
+            zrodla.append(_zrodlo_z_fragmentu(frag, link_baza, nc_url, paperless_baza))
             if len(zrodla) >= 3:
                 break
 
@@ -116,6 +130,7 @@ async def odpowiedz_na_pytanie(
     *,
     link_baza: str = "",
     nc_url: str = "",
+    paperless_baza: str = "",
     timeout_s: float = 240.0,
 ) -> dict[str, Any]:
     """Pyta Ollamę POST /api/chat na podstawie fragmentów i zwraca {odpowiedz, zrodla}."""
@@ -144,4 +159,6 @@ async def odpowiedz_na_pytanie(
         if isinstance(msg, dict):
             surowa = str(msg.get("content") or "")
 
-    return parsuj_odpowiedz(surowa, fragmenty, link_baza=link_baza, nc_url=nc_url)
+    return parsuj_odpowiedz(
+        surowa, fragmenty, link_baza=link_baza, nc_url=nc_url, paperless_baza=paperless_baza
+    )

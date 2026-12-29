@@ -112,9 +112,13 @@ Systemowe „Udostępnij” (`ShareActivity`) działa bez zmian. Nazwa pakietu, 
 
 ## Pamięć domowa (`pamiec/`)
 
-Usługa `pamiec/` indeksuje wybrane foldery z notatkami `.md` i `.txt` na Nextcloudzie (SQLite + FTS5 + embeddingi w Ollamie) i odpowiada na pytania wyłącznie na podstawie znalezionych fragmentów, zwracając linki do źródeł.
+Usługa `pamiec/` indeksuje wybrane foldery na Nextcloudzie (`.md`, `.txt`, `.pdf`, `.docx`) oraz opcjonalnie dokumenty z Paperless-ngx (SQLite + FTS5 + embeddingi w Ollamie) i odpowiada na pytania wyłącznie na podstawie znalezionych fragmentów, zwracając linki do źródeł.
 
-- **Uruchomienie serwisu (Docker):** w katalogu `pamiec/` skopiuj `pamiec/.env.example` do `.env`, uzupełnij zmienne (`PAMIEC_TOKEN`, `PAMIEC_FOLDERY`, dane Nextclouda i `OLLAMA_URL`) i uruchom `docker compose up -d --build`. Endpointy: `GET /zdrowie`, `POST /pytaj`, `POST /indeksuj` (wymagają `Authorization: Bearer <PAMIEC_TOKEN>`, poza `/zdrowie`).
+- **Uruchomienie serwisu (Docker):** w katalogu `pamiec/` skopiuj `pamiec/.env.example` do `.env`, uzupełnij zmienne (`PAMIEC_TOKEN`, `PAMIEC_FOLDERY`, dane Nextclouda i `OLLAMA_URL`) i uruchom `docker compose up -d --build`. Endpointy: `GET /zdrowie`, `POST /pytaj`, `POST /szukaj`, `POST /indeksuj` (wymagają `Authorization: Bearer <PAMIEC_TOKEN>`, poza `/zdrowie`).
+- **Paperless-ngx 3.x:** ustaw `PAPERLESS_URL` i `PAPERLESS_TOKEN` (opcjonalnie `PAPERLESS_LINK_BAZA` dla linków). Indeksowany jest tekst OCR, przyrostowo po `modified`; dokumenty o tytułach z „hasło”, „token”, „sekret” itp. są pomijane. Gdy listowanie któregokolwiek źródła się nie uda, nic nie jest usuwane z indeksu.
+- **Limity i pomijanie:** `.md`/`.txt` do 500 KiB, `.pdf`/`.docx` do 25 MiB i 200 000 znaków tekstu; skany bez tekstu są pomijane. Pomijane są m.in. katalogi ukryte, `Sekrety`, `node_modules`, `venv`, `vendor`, `bin`, `obj`, `dist`, `build`, `__pycache__`, `site-packages`, `photos`, „kopia bazy metal-mix” oraz nazwy z `PAMIEC_POMIJAJ` (po przecinku).
+- **Wyszukiwanie bez modelu:** `POST /szukaj` z `{"pytanie": "...", "ile": 8}` (`ile` od 1 do 15) zwraca fragmenty `sciezka`, `tekst`, `link`.
+- **Open WebUI:** wklej `pamiec/openwebui_narzedzie.py` w Workspace → Tools i w Valves ustaw `url` oraz `token`.
 - **Zbieracz na laptopa (`pamiec/zbierz.py`, tylko stdlib):** kopiuje wybrane pliki `.md`/`.txt` do folderu synchronizowanego z Nextcloudem, maskując sekrety przed zapisem i pomijając wrażliwe katalogi oraz pliki. Wzór konfiguracji: `pamiec/zrodla.przyklad.json`. Podgląd bez zmian: `python -m pamiec.zbierz zrodla.json --sucho`.
 - **Pytania w bocie:** ustaw `PAMIEC_URL` i `PAMIEC_TOKEN` w `.env` bota. Wiadomość rozpoznana jako `pytanie` (w tym zaczynająca się od `?`) budzi serwer w razie potrzeby i odpowiada z listą źródeł (bez przycisku cofania).
 

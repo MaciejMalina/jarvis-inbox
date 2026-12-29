@@ -143,7 +143,7 @@ class TestNextcloudIOllamaHTTP(unittest.IsolatedAsyncioTestCase):
         async with aiohttp.ClientSession() as session:
             nc = KlientNextcloud(session, base_url, "uzytkownik", "tajne-test")
             pliki = await nc.listuj_folder("Notatki")
-            self.assertEqual([p.sciezka for p in pliki], ["Notatki/auto.md", "Notatki/Dom/kociol.txt"])
+            self.assertEqual([p.sciezka for p in pliki], ["Notatki/auto.md", "Notatki/Dom/kociol.txt", "Notatki/Dom/skan.pdf"])
             self.assertEqual(pliki[0].fileid, "101")
             self.assertEqual(pliki[0].etag, "etag-1")
             # Nie powinien w ogóle wchodzić do Sekrety ani .ukryty!
