@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 import tempfile
 import unittest
@@ -92,6 +93,47 @@ class TestCogSkrzynka(unittest.IsolatedAsyncioTestCase):
                 assert zgl2 is not None
                 await cog._obsluz_z_http(zgl2)
                 self.assertEqual(przetworzone[1], (zgl2, None))
+            finally:
+                cog.kolejka.zamknij()
+
+    async def test_ponawianie_wolne_zgloszenie_nie_blokuje_i_bez_dubli(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cog = self._zbuduj_cog(Path(tmpdir), _FakeChannel())
+            try:
+                cog.silnik = SimpleNamespace(cfg=KonfigSilnika())  # type: ignore[assignment]
+                ids = [cog.kolejka.dodaj(f"zgłoszenie {i}", zrodlo="app", discord_msg_id=f"app:{i}") for i in range(6)]
+                zwolnij = asyncio.Event()
+                obsluzone: list[int] = []
+                aktywne = maks = 0
+
+                async def fake_obsluz(zgl_id: int, message: Any) -> None:
+                    nonlocal aktywne, maks
+                    aktywne += 1
+                    maks = max(maks, aktywne)
+                    obsluzone.append(zgl_id)
+                    if zgl_id == ids[0]:
+                        await zwolnij.wait()
+                    else:
+                        await asyncio.sleep(0)
+                    aktywne -= 1
+                    if zgl_id == ids[1]:
+                        raise RuntimeError("awaria")
+
+                cog._obsluz = fake_obsluz  # type: ignore[method-assign]
+
+                petla = asyncio.create_task(cog.ponawianie_kolejki.coro(cog))
+                for _ in range(50):
+                    await asyncio.sleep(0)
+                # Pierwsze wisi, a pozostałe (także po błędzie jednego) i tak przeszły.
+                self.assertEqual(sorted(obsluzone), ids)
+                self.assertFalse(petla.done())
+                self.assertLessEqual(maks, 3)
+                # Równoległe wywołanie dla wiszącego zgłoszenia nie przetwarza go drugi raz.
+                await cog._przetworz_i_odpowiedz(ids[0], message=None)
+                self.assertEqual(obsluzone.count(ids[0]), 1)
+
+                zwolnij.set()
+                await petla
             finally:
                 cog.kolejka.zamknij()
 

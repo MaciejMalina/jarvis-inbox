@@ -299,19 +299,27 @@ class Cele:
         timeout = aiohttp.ClientTimeout(total=30)
         katalog_url, auth = await self._zapewnij_katalog_nc(timeout)
 
-        nazwa = f"{chwila:%Y-%m-%d %H%M%S} {bezpieczny_tytul(tytul)}.md"
-        plik_url = f"{katalog_url}/{quote(nazwa, safe='')}"
+        baza = f"{chwila:%Y-%m-%d %H%M%S} {bezpieczny_tytul(tytul)}"
         zawartosc = f"# {tytul}\n\n{tresc}\n" if tresc.strip() != tytul.strip() else f"{tresc}\n"
 
-        async with self.session.put(
-            plik_url,
-            data=zawartosc.encode("utf-8"),
-            headers={"Content-Type": "text/markdown; charset=utf-8"},
-            auth=auth,
-            timeout=timeout,
-        ) as resp:
-            if resp.status not in (200, 201, 204):
-                resp.raise_for_status()
+        # If-None-Match: notatka o tym samym tytule z tej samej sekundy nie nadpisuje poprzedniej
+        for numer in range(1, 100):
+            nazwa = f"{baza}.md" if numer == 1 else f"{baza} ({numer}).md"
+            plik_url = f"{katalog_url}/{quote(nazwa, safe='')}"
+            async with self.session.put(
+                plik_url,
+                data=zawartosc.encode("utf-8"),
+                headers={"Content-Type": "text/markdown; charset=utf-8", "If-None-Match": "*"},
+                auth=auth,
+                timeout=timeout,
+            ) as resp:
+                if resp.status == 412:
+                    continue
+                if resp.status not in (200, 201, 204):
+                    resp.raise_for_status()
+            break
+        else:
+            raise RuntimeError("Nextcloud: brak wolnej nazwy dla notatki")
 
         return {"cel": "notatka", "url": plik_url, "nazwa": nazwa}
 
@@ -439,7 +447,9 @@ class Cele:
                 resp.raise_for_status()
                 odp = await resp.json()
 
-        task_id = str(odp).strip().strip('"') if odp is not None else ""
+        if odp is not None and not isinstance(odp, str):
+            raise RuntimeError(f"Paperless zwrócił nieoczekiwaną odpowiedź po wysłaniu dokumentu: {str(odp)[:200]}")
+        task_id = (odp or "").strip().strip('"')
         if not task_id:
             raise RuntimeError("Paperless nie zwrócił identyfikatora zadania.")
         return task_id
@@ -470,11 +480,15 @@ class Cele:
                 resp.raise_for_status()
                 dane = await resp.json()
 
-            elem: dict[str, Any] | None = None
-            if isinstance(dane, list) and dane:
-                elem = dane[0] if isinstance(dane[0], dict) else None
-            elif isinstance(dane, dict):
-                elem = dane
+            # Pusta lista = zadanie jeszcze nie jest widoczne; inny kształt odpowiedzi to błąd.
+            elem: Any = dane
+            if isinstance(dane, list):
+                elem = dane[0] if dane else None
+                zly_format = bool(dane) and not isinstance(elem, dict)
+            else:
+                zly_format = not isinstance(dane, dict)
+            if zly_format:
+                raise RuntimeError(f"Paperless zwrócił nieoczekiwaną odpowiedź o zadaniu: {str(dane)[:200]}")
 
             if elem is not None:
                 status = str(elem.get("status") or "").upper()

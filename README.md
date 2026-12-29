@@ -8,7 +8,7 @@ Automatycznie obsługiwane kategorie:
 - `zadanie` — lista zadań (Todo),
 - `kalendarz` — kalendarz w panelu (z potwierdzeniem, gdy kategoria pochodzi z modelu),
 - `notatka` — plik `.md` w folderze `Skrzynka` na Nextcloudzie (WebDAV),
-- `dokument` — PDF i obrazy wysyłane do Paperless-ngx 2.20 (z obsługą duplikatów i cofania),
+- `dokument` — PDF i obrazy wysyłane do Paperless-ngx 3.x, API `version=9` (z obsługą duplikatów i cofania),
 - `plik` — inne pliki (w tym np. HEIC) strumieniowo na Nextcloud do folderu `Skrzynka` (+ opcjonalny `.md` z opisem),
 - `film` — wyszukiwanie w Radarrze (linki IMDb/Filmweb lub tytuł) i wybór przyciskiem na Discordzie (seriale oraz `schowek` zostają w kolejce jako `pozniej`),
 - `pytanie` — wyszukiwanie i odpowiedź na podstawie własnych notatek przez usługę `pamiec/` (również wiadomości zaczynające się od `?`; bez konfiguracji `PAMIEC_URL`/`PAMIEC_TOKEN` zostaje jako `pozniej`).

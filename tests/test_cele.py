@@ -265,6 +265,26 @@ class TestCele(unittest.IsolatedAsyncioTestCase):
             msg = await cele.cofnij({"cel": "dokument", "dokumenty": ["123", "999"]})
             self.assertIn("Paperless", msg)
 
+    async def test_paperless_zly_format_zadania_blad_od_razu(self) -> None:
+        for body in (["abc"], [None], "abc", 5):
+            sesja = FakeSession(lambda method, url, kwargs, body=body: FakeResponse(200, body))
+            cele = Cele(sesja, self._cfg())  # type: ignore[arg-type]
+            with self.subTest(body=body):
+                with self.assertRaisesRegex(RuntimeError, "nieoczekiwaną odpowiedź"):
+                    await cele.czekaj_na_paperless("t", timeout_s=30, interwal_s=10)
+                self.assertEqual(len(sesja.wywolania), 1)
+
+    async def test_paperless_zly_format_po_wyslaniu(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            sc = Path(tmp) / "faktura.pdf"
+            sc.write_bytes(b"%PDF")
+            for body in ({"task_id": "abc"}, ["abc"], 7):
+                sesja = FakeSession(lambda method, url, kwargs, body=body: FakeResponse(200, body))
+                cele = Cele(sesja, self._cfg())  # type: ignore[arg-type]
+                with self.subTest(body=body):
+                    with self.assertRaisesRegex(RuntimeError, "nieoczekiwaną odpowiedź"):
+                        await cele.wyslij_do_paperless(sc, "faktura.pdf", "application/pdf")
+
     async def test_nextcloud_plik_bez_nadpisywania_i_tekst_obok_oraz_cofnij(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             sc = Path(tmp) / "raport.zip"
@@ -430,6 +450,29 @@ class TestCele(unittest.IsolatedAsyncioTestCase):
         await cele_jawny.dodaj_film(10)
         post_jawny = [w for w in sesja2.wywolania if w["method"] == "POST"][0]
         self.assertEqual(post_jawny["json"]["qualityProfileId"], 9)
+
+
+class TestNotatkaBezNadpisywania(unittest.IsolatedAsyncioTestCase):
+    async def test_zajeta_nazwa_dostaje_numer(self):
+        from unittest.mock import AsyncMock, MagicMock
+
+        from inbox.cele import Cele
+
+        odpowiedzi = []
+        for status in (412, 201):
+            cm = MagicMock()
+            cm.__aenter__ = AsyncMock(return_value=MagicMock(status=status))
+            cm.__aexit__ = AsyncMock(return_value=False)
+            odpowiedzi.append(cm)
+        cele = Cele.__new__(Cele)
+        cele.session = MagicMock()
+        cele.session.put = MagicMock(side_effect=odpowiedzi)
+        cele._zapewnij_katalog_nc = AsyncMock(return_value=("https://nc.example/Skrzynka", None))
+
+        wynik = await cele.dodaj_notatke("Tytul", "tresc")
+
+        self.assertTrue(wynik["nazwa"].endswith(" (2).md"))
+        self.assertEqual(cele.session.put.call_args.kwargs["headers"]["If-None-Match"], "*")
 
 
 if __name__ == "__main__":

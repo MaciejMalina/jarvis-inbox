@@ -27,6 +27,7 @@ from inbox.silnik import KonfigSilnika, Silnik, WynikPrzetwarzania, _usun_plik_l
 log = logging.getLogger(__name__)
 
 _BEZ_WZMIANEK = discord.AllowedMentions.none()
+_ROWNOLEGLE_PONAWIANIE = 3
 
 
 def _czy_audio(att: discord.Attachment, glosowa: bool) -> bool:
@@ -429,8 +430,17 @@ class Skrzynka(commands.Cog):
         if self.silnik is None:
             return
         zalegle = self.kolejka.do_przetworzenia(max_prob=self.silnik.cfg.max_prob)
-        for row in zalegle:
-            await self._przetworz_i_odpowiedz(row["id"], message=None)
+        limit = asyncio.Semaphore(_ROWNOLEGLE_PONAWIANIE)
+
+        async def jedno(zgl_id: int) -> None:
+            async with limit:
+                try:
+                    await self._przetworz_i_odpowiedz(zgl_id, message=None)
+                except Exception:
+                    log.exception("Błąd ponawiania zgłoszenia #%d", zgl_id)
+
+        # Współbieżnie, żeby jedno wolne zgłoszenie nie blokowało reszty; duble odsiewa _w_toku.
+        await asyncio.gather(*(jedno(row["id"]) for row in zalegle))
 
     @ponawianie_kolejki.before_loop
     async def _przed_petla(self) -> None:
