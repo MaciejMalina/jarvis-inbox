@@ -348,7 +348,10 @@
 (function () {
   const KLUCZ_HISTORIA = "jarvis_zapytaj_historia_v1";
   const KLUCZ_TRYB = "jarvis_zapytaj_tryb_v1";
+  const KLUCZ_OCZEKUJACE = "jarvis_zapytaj_oczekujace_v1";
+  const KLUCZ_SZKIC = "jarvis_zapytaj_szkic_v1";
   const MAX_ZAPISANYCH = 60;
+  const WAZNOSC_OCZEKUJACEGO_MS = 30 * 60 * 1000;
 
   const el = (id) => document.getElementById(id);
   const rozmowaEl = el("rozmowa");
@@ -415,6 +418,41 @@
       localStorage.setItem(KLUCZ_HISTORIA, JSON.stringify(historia.slice(-MAX_ZAPISANYCH)));
     } catch (_) {
       // Brak dostępu lub przepełniony localStorage — pomijamy cicho.
+    }
+  }
+
+  function pamietaj(klucz, wartosc) {
+    try {
+      if (wartosc) localStorage.setItem(klucz, wartosc);
+      else localStorage.removeItem(klucz);
+    } catch (_) {
+      // Bez localStorage tracimy tylko wznawianie.
+    }
+  }
+
+  function odczytaj(klucz) {
+    try {
+      return localStorage.getItem(klucz) || "";
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function czytajOczekujace() {
+    try {
+      const d = JSON.parse(odczytaj(KLUCZ_OCZEKUJACE));
+      if (d && d.pytanie && d.id && Date.now() - d.od < WAZNOSC_OCZEKUJACEGO_MS) return d;
+    } catch (_) {
+      // brak albo uszkodzone
+    }
+    return null;
+  }
+
+  function wznowOczekujace() {
+    const d = czytajOczekujace();
+    if (d && !wTrakcie) {
+      ustawTryb(d.tryb);
+      wyslijPytanie(d.pytanie, d.tryb, d);
     }
   }
 
@@ -544,7 +582,7 @@
       .map((w) => ({ rola: w.rola, tresc: w.tresc }));
   }
 
-  async function wyslijPytanie(pytanieTekst, wybranyTryb) {
+  async function wyslijPytanie(pytanieTekst, wybranyTryb, wznawiane) {
     if (wTrakcie) return;
     const pytanie = (pytanieTekst || "").trim();
     if (!pytanie) return;
@@ -557,7 +595,16 @@
 
     wTrakcie = true;
     oczekujacePytanie = pytanie;
-    startCzas = Date.now();
+    const zadanie = wznawiane || {
+      id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10),
+      pytanie: pytanie,
+      tryb: uzytyTryb,
+      od: Date.now()
+    };
+    pamietaj(KLUCZ_OCZEKUJACE, JSON.stringify(zadanie));
+    pamietaj(KLUCZ_SZKIC, "");
+    poleEl.value = "";
+    startCzas = zadanie.od;
     ukryjBlad();
     renderujRozmowe();
 
@@ -571,7 +618,7 @@
     }, 1000);
 
     try {
-      const payload = { pytanie: pytanie, tryb: uzytyTryb };
+      const payload = { pytanie: pytanie, tryb: uzytyTryb, id: zadanie.id };
       if (uzytyTryb === "ogolne") {
         payload.historia = historiaDoApi();
       }
@@ -591,6 +638,7 @@
         body = null;
       }
 
+      pamietaj(KLUCZ_OCZEKUJACE, "");
       if (!resp.ok || !body || !body.ok) {
         const niedostepny = resp.status === 503 || Boolean(body && body.serwer_niedostepny);
         const blad =
@@ -611,6 +659,7 @@
         tryb: uzytyTryb,
         zrodla: Array.isArray(body.zrodla) ? body.zrodla : []
       });
+      pamietaj(KLUCZ_SZKIC, "");
       historia = historia.slice(-MAX_ZAPISANYCH);
       zapiszStan();
       poleEl.value = "";
@@ -670,7 +719,14 @@
     wyslijPytanie(poleEl.value, tryb);
   });
 
-  poleEl.addEventListener("input", dopasujWysokoscPola);
+  poleEl.addEventListener("input", function () {
+    dopasujWysokoscPola();
+    pamietaj(KLUCZ_SZKIC, poleEl.value);
+  });
+  // Po powrocie do aplikacji dopytujemy o odpowiedź, której nie zdążyliśmy odebrać.
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) wznowOczekujace();
+  });
   poleEl.addEventListener("keydown", function (ev) {
     if (ev.key === "Enter" && !ev.shiftKey) {
       ev.preventDefault();
@@ -704,7 +760,10 @@
 
   wczytajStan();
   ustawTryb(tryb);
+  poleEl.value = odczytaj(KLUCZ_SZKIC);
   renderujRozmowe();
+  dopasujWysokoscPola();
+  wznowOczekujace();
 })();
 </script>
 </body>

@@ -45,6 +45,15 @@ Automatycznie obsługiwane kategorie:
 | `SKRZYNKA_DB` | `data/skrzynka.db` | Ścieżka bazy SQLite (obok powstają katalog `pliki/` oraz opcjonalne `kafelki.json` i `skrzynka.apk`). |
 | `SKRZYNKA_TS_LOGIN` | *(puste — wyłącza HTTP)* | Oczekiwana wartość nagłówka `Tailscale-User-Login` z `tailscale serve`. Gdy brak, serwer HTTP nie startuje. |
 | `SKRZYNKA_PORT` | `8088` | Lokalny port serwera HTTP (nasłuch wyłącznie na `localhost`). |
+| `SKRZYNKA_PODSUMOWANIE` | *(puste — wyłączone)* | `1` włącza poranne podsumowanie na kanale skrzynki. |
+| `SKRZYNKA_PODSUMOWANIE_GODZINA` | `07:30` | Godzina wysyłki `GG:MM` (Europe/Warsaw). |
+
+## Poranne podsumowanie
+
+Po ustawieniu `SKRZYNKA_PODSUMOWANIE=1` bot raz dziennie wysyła na `DISCORD_CH_INBOX` krótką wiadomość:
+terminy z najbliższych 7 dni, nowe zgłoszenia z ostatnich 24 h oraz błędy i oczekujące (bez LLM i bez budzenia
+komputerów). Gdy nie ma nic, nic nie wysyła. Wysłany dzień zapisuje w `podsumowanie.txt` obok bazy, więc restart
+nie powtarza wiadomości; bot włączony po czasie nadrabia ją najwyżej przez 4 godziny.
 
 ## Wejście HTTP przez Tailscale
 
@@ -152,7 +161,7 @@ W apce (zakładka „Wyślij” i „Udostępnij”) można wybrać Skrzynkę, l
 powershell -ExecutionPolicy Bypass -File komputer\instaluj.ps1 -Cel laptop -Serwer https://<host-tailnet>:8447
 ```
 
-Pliki trafiają do `Pobrane\Z telefonu` (nic nie jest uruchamiane), tekst do schowka, pojedynczy adres otwiera się
+Pliki trafiają do `Pobrane` (nic nie jest uruchamiane), tekst do schowka, pojedynczy adres otwiera się
 w przeglądarce. Odinstalowanie: ta sama komenda z `-Odinstaluj`.
 
 ## Łowca okazji (etap 5, moduł `inbox/okazje.py`)

@@ -6,6 +6,7 @@ import asyncio
 import logging
 import os
 import re
+from datetime import datetime, time
 from pathlib import Path
 from typing import Any
 
@@ -13,8 +14,16 @@ import aiohttp
 import discord
 from discord.ext import commands, tasks
 
-from inbox.cele import Cele, KonfigCelow
+from inbox.cele import STREFA, Cele, KonfigCelow
 from inbox.kolejka import Kolejka
+from inbox.podsumowanie import (
+    GODZINA_DOMYSLNA,
+    czy_wyslane,
+    parsuj_godzine,
+    pora_wysylki,
+    zapisz_wyslane,
+    zbuduj_podsumowanie,
+)
 from inbox.serwer import (
     KonfigSerwera,
     SerwerHTTP,
@@ -330,12 +339,15 @@ class Skrzynka(commands.Cog):
         cfg_silnika: KonfigSilnika,
         cfg_serwera: KonfigSerwera | None = None,
         okazje_channel_id: int | None = None,
+        podsumowanie_o: time | None = None,
     ) -> None:
         self.bot = bot
         self.channel_id = channel_id
         self.okazje_channel_id = okazje_channel_id or channel_id
         self.owner_id = owner_id
         self.db_path = Path(db_path)
+        self.podsumowanie_o = podsumowanie_o  # None = poranne podsumowanie wyłączone
+        self._podsumowanie_dzien: Any = None
         self.pliki_dir = self.db_path.parent / "pliki"
         self.whisper_url = whisper_url.rstrip("/")
 
@@ -378,9 +390,12 @@ class Skrzynka(commands.Cog):
         except Exception as exc:
             log.error("Nie udało się uruchomić serwera HTTP Skrzynki: %s", exc)
         self.ponawianie_kolejki.start()
+        if self.podsumowanie_o is not None:
+            self.poranne_podsumowanie.start()
 
     async def cog_unload(self) -> None:
         self.ponawianie_kolejki.cancel()
+        self.poranne_podsumowanie.cancel()
         if self.serwer is not None:
             await self.serwer.zatrzymaj()
         for t in list(self._zadania):
@@ -397,6 +412,36 @@ class Skrzynka(commands.Cog):
                 await kanal.send(content=tekst[:2000], allowed_mentions=_BEZ_WZMIANEK)
             except Exception as exc:
                 log.warning("Nie udało się wysłać powiadomienia o okazjach: %s", exc)
+
+    @tasks.loop(minutes=1)
+    async def poranne_podsumowanie(self) -> None:
+        # Wyjątek zatrzymałby pętlę na dobre, więc tylko go logujemy.
+        try:
+            await self._sprawdz_podsumowanie(datetime.now(STREFA))
+        except Exception as exc:
+            log.warning("Błąd porannego podsumowania: %s", exc)
+
+    @poranne_podsumowanie.before_loop
+    async def _przed_podsumowaniem(self) -> None:
+        await self.bot.wait_until_ready()
+
+    async def _sprawdz_podsumowanie(self, teraz: datetime) -> None:
+        """Wysyła podsumowanie najwyżej raz dziennie; pusty dzień też się liczy."""
+        if self.podsumowanie_o is None or not pora_wysylki(teraz, self.podsumowanie_o):
+            return
+        dzien = teraz.date()
+        znacznik = self.db_path.parent / "podsumowanie.txt"
+        if self._podsumowanie_dzien == dzien or czy_wyslane(znacznik, dzien):
+            return
+        tresc = zbuduj_podsumowanie(self.kolejka.aktywne(), teraz)
+        if tresc is not None:
+            kanal = self.bot.get_channel(self.channel_id)
+            if not isinstance(kanal, discord.abc.Messageable):
+                return
+            # Błąd wysyłki leci wyżej - dzień nieoznaczony, ponowimy za minutę.
+            await kanal.send(content=tresc, allowed_mentions=_BEZ_WZMIANEK, suppress_embeds=True)
+        self._podsumowanie_dzien = dzien
+        zapisz_wyslane(znacznik, dzien)
 
     def _uruchom_w_tle(self, coro: Any) -> None:
         task = asyncio.create_task(coro)
@@ -781,6 +826,13 @@ async def setup(bot: commands.Bot) -> None:
         ollama_model=ollama_model,
     )
 
+    podsumowanie_o = None
+    if os.environ.get("SKRZYNKA_PODSUMOWANIE", "").strip().lower() in ("1", "true", "tak", "on"):
+        godz_raw = os.environ.get("SKRZYNKA_PODSUMOWANIE_GODZINA", "").strip()
+        podsumowanie_o = parsuj_godzine(godz_raw) or GODZINA_DOMYSLNA
+        if godz_raw and parsuj_godzine(godz_raw) is None:
+            log.warning("Nieprawidłowa SKRZYNKA_PODSUMOWANIE_GODZINA=%r — używam 07:30.", godz_raw)
+
     bot.add_dynamic_items(PrzyciskCofnij, PrzyciskWyboru, PrzyciskFilmu)
     await bot.add_cog(
         Skrzynka(
@@ -793,5 +845,6 @@ async def setup(bot: commands.Bot) -> None:
             cfg_silnika=cfg_silnika,
             cfg_serwera=cfg_serwera,
             okazje_channel_id=okazje_channel_id,
+            podsumowanie_o=podsumowanie_o,
         )
     )

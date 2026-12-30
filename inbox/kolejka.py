@@ -120,6 +120,13 @@ class Kolejka:
         ).fetchall()
         return [d for r in rows if (d := self._dekoduj(r)) is not None]
 
+    def aktywne(self) -> list[dict[str, Any]]:
+        """Wszystkie niecofnięte zgłoszenia (do porannego podsumowania)."""
+        rows = self._conn.execute(
+            "SELECT * FROM zgloszenia WHERE status != 'cofniete' ORDER BY id ASC"
+        ).fetchall()
+        return [d for r in rows if (d := self._dekoduj(r)) is not None]
+
     def zaktualizuj(self, zgl_id: int, **pola: Any) -> None:
         if not pola:
             return

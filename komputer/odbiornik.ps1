@@ -10,7 +10,7 @@ param(
     [ValidateSet('laptop', 'pc')]
     [string]$Cel,
 
-    [string]$Folder = "$HOME\Downloads\Z telefonu",
+    [string]$Folder = "$HOME\Downloads",
 
     [switch]$RazPrzebieg
 )

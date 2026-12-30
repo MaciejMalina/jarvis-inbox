@@ -46,6 +46,8 @@ LIMIT_PROPFIND_XML_BAJTOW = 10 * 1024 * 1024  # 10 MB
 MAX_CACHE_NOTATEK = 512
 MAX_ROWNOLEGLOSC_NC = 6
 NC_TIMEOUT_S = 30.0
+LIMIT_ZAPAMIETANYCH_PYTAN = 20
+_ID_PYTANIA = re.compile(r"[0-9a-zA-Z-]{8,64}")
 MAX_PROB_NAZWY = 20
 DOMYSLNE_FOLDERY_NOTATEK = ("Skrzynka", "Pamiec", "Notatki-AI", "YTFactory/vault", "YTFactory/kanal-2")
 FOLDER_ZAPISU = "Skrzynka"
@@ -375,6 +377,7 @@ class Ekrany:
         self.cfg = cfg
         self._autoryzacja_ok = autoryzacja_ok
         self._pobierz_sesje = pobierz_sesje
+        self._pytania: dict[str, asyncio.Future] = {}
         self._teraz_fn = teraz_fn or (lambda: datetime.now(STREFA))
         # Cache treści do wyszukiwania: nazwa -> (etag, tresc)
         self._cache_notatek: OrderedDict[str, tuple[str, str]] = OrderedDict()
@@ -480,6 +483,9 @@ class Ekrany:
                 headers=_JSON_HEADERS,
             )
         pytanie = pytanie_raw.strip()
+        id_pytania = dane.get("id")
+        if not (isinstance(id_pytania, str) and _ID_PYTANIA.fullmatch(id_pytania)):
+            id_pytania = None
 
         tryb = dane.get("tryb", "notatki")
         if tryb not in ("notatki", "ogolne"):
@@ -489,9 +495,29 @@ class Ekrany:
                 headers=_JSON_HEADERS,
             )
 
-        if tryb == "notatki":
-            return await self._zapytaj_z_notatek(pytanie)
-        return await self._zapytaj_ogolne(pytanie, dane.get("historia"))
+        def _odpowiedz() -> Any:
+            if tryb == "notatki":
+                return self._zapytaj_z_notatek(pytanie)
+            return self._zapytaj_ogolne(pytanie, dane.get("historia"))
+
+        if id_pytania is None:
+            return await _odpowiedz()
+        return await self._odpowiedz_raz(id_pytania, _odpowiedz)
+
+    async def _odpowiedz_raz(self, id_pytania: str, odpowiedz: Callable[[], Any]) -> web.Response:
+        """Jedno liczenie na identyfikator: telefon po zerwanym połączeniu pyta jeszcze raz i dostaje tę samą odpowiedź."""
+        zadanie = self._pytania.get(id_pytania)
+        if zadanie is None or (zadanie.done() and (zadanie.cancelled() or zadanie.exception() or zadanie.result().status != 200)):
+            zadanie = asyncio.ensure_future(odpowiedz())
+            self._pytania[id_pytania] = zadanie
+            gotowe = [k for k, z in self._pytania.items() if z.done() and k != id_pytania]
+            for k in gotowe[: max(0, len(self._pytania) - LIMIT_ZAPAMIETANYCH_PYTAN)]:
+                del self._pytania[k]
+        # shield: rozłączenie telefonu nie przerywa liczenia
+        wynik = await asyncio.shield(zadanie)
+        return web.Response(
+            body=wynik.body, status=wynik.status, content_type="application/json", headers=_JSON_HEADERS
+        )
 
     async def _zapytaj_z_notatek(self, pytanie: str) -> web.Response:
         if len(pytanie) > LIMIT_PYTANIA_NOTATKI:
