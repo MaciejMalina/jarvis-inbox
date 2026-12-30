@@ -372,7 +372,8 @@
     ogolne: { nazwa: "Ogólne", btn: btnOgolne, pole: "Zadaj ogólne pytanie…",
       opis: "Tryb „Ogólne” rozmawia bezpośrednio z lokalnym modelem." },
     internet: { nazwa: "Internet", btn: btnInternet, pole: "Czego poszukać w sieci?",
-      opis: "Tryb „Internet” szuka w sieci i podaje źródła. Do wyszukiwarki trafia tylko Twoje pytanie." }
+      opis: "Tryb „Internet” szuka w sieci i podaje źródła. Do wyszukiwarki trafia tylko Twoje pytanie. " +
+        "Uczyć mogę się w każdym trybie: „znajdź … i dopisz do notatek” albo „zapamiętaj: …”." }
   };
   const banerBlad = el("baner-blad");
   const banerTekst = el("baner-blad-tekst");
@@ -669,9 +670,8 @@
 
     try {
       const payload = { pytanie: pytanie, tryb: uzytyTryb, id: zadanie.id };
-      if (uzytyTryb === "ogolne") {
-        payload.historia = historiaDoApi();
-      }
+      // Historia służy w „Ogólne” do rozmowy, a w każdym trybie do „zapamiętaj” (co było przed chwilą).
+      payload.historia = historiaDoApi();
       // Aplikacja czeka na tę samą odpowiedź (ten sam id) i powiadamia, gdy z niej wyjdziesz.
       if (window.JarvisApka) window.JarvisApka.pytanie(JSON.stringify(payload));
       const resp = await fetch("/zapytaj/api", {

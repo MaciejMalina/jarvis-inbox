@@ -311,7 +311,7 @@ class TestFunkcjePomocniczeEkranow(unittest.TestCase):
         )
         self.assertEqual(
             przetworz_foldery_notatek(""),
-            ("Skrzynka", "Pamiec", "Notatki-AI", "YTFactory/vault", "YTFactory/kanal-2"),
+            ("Skrzynka", "Pamiec", "Notatki-AI", "YTFactory/vault", "YTFactory/kanal-2", "Enova/Wiedza", "IT/Wiedza", "Studia/Wiedza"),
         )
 
     def test_parsuj_propfind_katalogu_odrzuca_zle_hrefy(self) -> None:
@@ -776,7 +776,7 @@ class TestEkranySerwer(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(
             body["foldery"],
-            ["Skrzynka", "Pamiec", "Notatki-AI", "YTFactory/vault", "YTFactory/kanal-2"],
+            ["Skrzynka", "Pamiec", "Notatki-AI", "YTFactory/vault", "YTFactory/kanal-2", "Enova/Wiedza", "IT/Wiedza", "Studia/Wiedza"],
         )
         mapa = {n["nazwa"]: n for n in body["notatki"]}
         self.assertEqual(mapa["Pamiec/sub/gleboko/b.md"]["folder"], "Pamiec")

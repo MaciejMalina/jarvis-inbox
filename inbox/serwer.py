@@ -46,6 +46,9 @@ _START_HTML_PATH = Path(__file__).with_name("start.html")
 @dataclass
 class KonfigSerwera:
     ts_login: str = ""
+    pc_url: str = ""  # proxy budzące PC do grania; do nauki na mocniejszej karcie
+    pc_klucz: str = ""
+    pc_model: str = "qwen4"
     port: int = 8088
     pliki_dir: Path = Path("data/pliki")
     apk_path: Path = Path("data/skrzynka.apk")
@@ -155,6 +158,7 @@ class SerwerHTTP:
         on_zgloszenie: Callable[[int], Any] | Callable[[int], Awaitable[Any]] | None = None,
         session: aiohttp.ClientSession | None = None,
         powiadom_okazje: Callable[[str], Awaitable[Any]] | None = None,
+        powiadom_nauke: Callable[[str, bool], Awaitable[Any]] | None = None,
     ) -> None:
         self.kolejka = kolejka
         self.cfg = cfg
@@ -172,6 +176,7 @@ class SerwerHTTP:
             autoryzacja_ok=self._autoryzacja_ok,
             pobierz_sesje=self._pobierz_sesje,
         )
+        self.ekrany.powiadom = powiadom_nauke
         self.komputery = Komputery(cfg=cfg, autoryzacja_ok=self._autoryzacja_ok)
         self.okazje = Okazje(
             cfg,
@@ -597,6 +602,7 @@ class SerwerHTTP:
         self._site = web.TCPSite(self._runner, host="localhost", port=self.cfg.port)
         await self._site.start()
         self.okazje.uruchom()
+        self.ekrany.nauka.wznow()
         log.info("Serwer HTTP Skrzynki nasłuchuje na http://localhost:%d", self.cfg.port)
         try:
             await self._uruchom_dom()
@@ -623,6 +629,7 @@ class SerwerHTTP:
     async def zatrzymaj(self) -> None:
         for task in list(self._zadania):
             task.cancel()
+        await self.ekrany.nauka.zatrzymaj()
         await self.okazje.zatrzymaj()
         if self._runner_panelu is not None:
             await self._runner_panelu.cleanup()

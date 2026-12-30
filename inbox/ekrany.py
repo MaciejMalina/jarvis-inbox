@@ -21,6 +21,17 @@ from aiohttp import web
 
 from .cele import STREFA, bezpieczny_tytul
 from .internet import BladInternetu, odpowiedz_z_internetu
+from .nauka import (
+    FOLDER_DOMYSLNY,
+    FOLDERY_WIEDZY,
+    PLIK_ZAPAMIETANE,
+    PODFOLDER,
+    PODPOWIEDZ_POPRAWKI,
+    Nauka,
+    PcZajety,
+    czy_poprawka,
+    rozpoznaj,
+)
 
 log = logging.getLogger(__name__)
 
@@ -50,8 +61,12 @@ NC_TIMEOUT_S = 30.0
 LIMIT_ZAPAMIETANYCH_PYTAN = 20
 _ID_PYTANIA = re.compile(r"[0-9a-zA-Z-]{8,64}")
 MAX_PROB_NAZWY = 20
-DOMYSLNE_FOLDERY_NOTATEK = ("Skrzynka", "Pamiec", "Notatki-AI", "YTFactory/vault", "YTFactory/kanal-2")
+DOMYSLNE_FOLDERY_NOTATEK = (
+    "Skrzynka", "Pamiec", "Notatki-AI", "YTFactory/vault", "YTFactory/kanal-2",
+    "Enova/Wiedza", "IT/Wiedza", "Studia/Wiedza",
+)
 FOLDER_ZAPISU = "Skrzynka"
+FOLDERY_ZAPISU_WIEDZY = frozenset(f"{f}/{PODFOLDER}" for f in (*FOLDERY_WIEDZY, FOLDER_DOMYSLNY))
 ZABLOKOWANY_FOLDER = "sekrety"
 MAX_GLEBOKOSC_NOTATEK = 6
 MAX_KATALOGOW_NOTATEK = 300
@@ -244,9 +259,9 @@ def folder_notatki_dla_id(nazwa: str, foldery: tuple[str, ...]) -> str | None:
 
 
 def czy_zapisywalna(nazwa: str) -> bool:
-    """Tworzyć i edytować można tylko pliki bezpośrednio w Skrzynce."""
-    prefiks = FOLDER_ZAPISU + "/"
-    return nazwa.startswith(prefiks) and "/" not in nazwa[len(prefiks):]
+    """Tworzyć i edytować można pliki bezpośrednio w Skrzynce i w folderach wiedzy (do poprawiania)."""
+    folder, _, plik = nazwa.rpartition("/")
+    return bool(plik) and (folder == FOLDER_ZAPISU or folder in FOLDERY_ZAPISU_WIEDZY)
 
 
 def _id_z_href(href: str, nc_user: str) -> tuple[str, bool] | None:
@@ -380,9 +395,17 @@ class Ekrany:
         self._pobierz_sesje = pobierz_sesje
         self._pytania: dict[str, asyncio.Future] = {}
         self._teraz_fn = teraz_fn or (lambda: datetime.now(STREFA))
+        self.powiadom: Callable[[str, bool], Any] | None = None  # ustawia cog (Discord)
+        self._nauka: Nauka | None = None
         # Cache treści do wyszukiwania: nazwa -> (etag, tresc)
         self._cache_notatek: OrderedDict[str, tuple[str, str]] = OrderedDict()
         self._foldery = przetworz_foldery_notatek(getattr(cfg, "notatki_foldery", "") or "")
+
+    @property
+    def nauka(self) -> Nauka:
+        if self._nauka is None:
+            self._nauka = self._zbuduj_nauke()
+        return self._nauka
 
     def zarejestruj(self, app: web.Application) -> None:
         app.router.add_get("/zapytaj", self._zapytaj_html)
@@ -497,6 +520,9 @@ class Ekrany:
             )
 
         def _odpowiedz() -> Any:
+            polecenie = rozpoznaj(pytanie)
+            if polecenie is not None:
+                return self._polecenie_nauki(*polecenie, dane.get("historia"))
             if tryb == "notatki":
                 return self._zapytaj_z_notatek(pytanie)
             if tryb == "internet":
@@ -633,6 +659,198 @@ class Ekrany:
                 headers=_JSON_HEADERS,
             )
 
+    # ── Nauka ───────────────────────────────────────────────────────────────
+
+    def _nazwa_modelu(self) -> str:
+        return (self.cfg.ollama_model or "").strip() or "qwen3.5:4b"
+
+    async def _model(self, wiadomosci: list[dict[str, str]], format: Any = None) -> str:
+        ollama_url = (self.cfg.ollama_url or "").strip().rstrip("/")
+        zadanie: dict[str, Any] = {
+            "model": self._nazwa_modelu(), "stream": False, "think": False, "messages": wiadomosci,
+            "options": {"num_ctx": 8192, "temperature": 0.2, "repeat_penalty": 1.15, "num_predict": 1800},
+        }
+        if format is not None:
+            zadanie["format"] = format
+        async with self._pobierz_sesje().post(
+            f"{ollama_url}/api/chat", json=zadanie,
+            timeout=aiohttp.ClientTimeout(total=ZAPYTAJ_TIMEOUT_S),
+        ) as resp:
+            resp.raise_for_status()
+            body = await resp.json(content_type=None)
+        tresc = usun_think(str(((body or {}).get("message") or {}).get("content") or ""))
+        if not tresc:
+            raise BladInternetu("Model zwrócił pustą odpowiedź.")
+        return tresc
+
+    def _ma_pc(self) -> bool:
+        return bool(getattr(self.cfg, "pc_url", "") and getattr(self.cfg, "pc_klucz", ""))
+
+    async def _model_pc(self, wiadomosci: list[dict[str, str]], format: Any = None) -> str:
+        """Model na karcie z PC do grania, przez proxy, które samo budzi komputer."""
+        zadanie: dict[str, Any] = {
+            "model": self.cfg.pc_model, "stream": False, "messages": wiadomosci,
+            "temperature": 0.2, "repeat_penalty": 1.1, "max_tokens": 3000,
+        }
+        if format is not None:
+            zadanie["response_format"] = {"type": "json_schema", "json_schema": {"name": "plan", "schema": format}}
+        async with self._pobierz_sesje().post(
+            f"{self.cfg.pc_url.rstrip('/')}/v1/chat/completions", json=zadanie,
+            headers={"Authorization": f"Bearer {self.cfg.pc_klucz}"},
+            timeout=aiohttp.ClientTimeout(total=1200),  # budzenie PC, ładowanie modelu i liczenie
+        ) as resp:
+            if resp.status in (502, 503, 504):
+                raise PcZajety()
+            resp.raise_for_status()
+            body = await resp.json(content_type=None)
+        wybory = (body or {}).get("choices") or [{}]
+        tresc = usun_think(str((wybory[0].get("message") or {}).get("content") or ""))
+        if not tresc:
+            raise BladInternetu("Model zwrócił pustą odpowiedź.")
+        return tresc
+
+    async def _obudz_serwer(self) -> None:
+        url = (self.cfg.ollama_url or "").strip().rstrip("/")
+        panel = (getattr(self.cfg, "panel_url", "") or "").strip().rstrip("/")
+
+        async def gotowy() -> bool:
+            try:
+                async with self._pobierz_sesje().get(
+                    f"{url}/api/version", timeout=aiohttp.ClientTimeout(total=8)
+                ) as resp:
+                    return resp.status == 200
+            except (aiohttp.ClientError, asyncio.TimeoutError, TimeoutError, OSError):
+                return False
+
+        if await gotowy() or not panel:
+            return
+        async with self._pobierz_sesje().post(
+            f"{panel}/api/serwer/wake", json={}, timeout=aiohttp.ClientTimeout(total=15)
+        ) as resp:
+            resp.raise_for_status()
+        for _ in range(30):
+            await asyncio.sleep(10)
+            if await gotowy():
+                await asyncio.sleep(30)  # Nextcloud i Pamięć wstają chwilę po Ollamie
+                return
+
+    async def _zapamietane(self) -> str:
+        """To, co mu kiedyś wyjaśniłem; najnowsze na końcu, przycięte do rozsądnej długości."""
+        if not self._ma_nc():
+            return ""
+        wpisy: list[str] = []
+        try:
+            for folder in (*FOLDERY_WIEDZY, FOLDER_DOMYSLNY):
+                obecny = await self._czytaj_wiedze(f"{folder}/{PODFOLDER}/{PLIK_ZAPAMIETANE}")
+                if obecny:
+                    wpisy += [w for w in obecny[0].splitlines() if w.startswith("- ")]
+        except (aiohttp.ClientError, asyncio.TimeoutError, TimeoutError, OSError) as exc:
+            log.warning("Nie udało się odczytać zapamiętanych: %s", exc)
+        return "\n".join(sorted(wpisy))[-3000:]
+
+    async def _czytaj_wiedze(self, sciezka: str) -> tuple[str, str] | None:
+        # spis modułów ze strony producenta bywa większy niż limit zwykłej notatki
+        st, tresc, etag, _ = await self._pobierz_tresc_nc(sciezka, limit_bajtow=2 * 1024 * 1024)
+        if st == 404:
+            return None
+        if st != 200:
+            raise OSError(f"Nextcloud: nie można odczytać {sciezka} (HTTP {st})")
+        return tresc, etag
+
+    async def _zapisz_wiedze(self, sciezka: str, tresc: str, etag: str) -> None:
+        sesja = self._pobierz_sesje()
+        timeout = aiohttp.ClientTimeout(total=NC_TIMEOUT_S)
+        segmenty = sciezka.split("/")
+        for i in range(1, len(segmenty)):
+            url = self._nc_url_sciezki("/".join(segmenty[:i])) + "/"
+            async with sesja.request("MKCOL", url, auth=self._nc_auth(), timeout=timeout) as resp:
+                if resp.status not in (201, 405):
+                    raise OSError(f"Nextcloud: nie można utworzyć folderu (HTTP {resp.status})")
+        naglowki = {"Content-Type": "text/markdown; charset=utf-8"}
+        naglowki["If-Match" if etag else "If-None-Match"] = f'"{etag}"' if etag else "*"
+        async with sesja.put(
+            self._nc_url_sciezki(sciezka), data=tresc.encode("utf-8"), headers=naglowki,
+            auth=self._nc_auth(), timeout=timeout,
+        ) as resp:
+            if resp.status not in (200, 201, 204):
+                raise OSError(f"Nextcloud: zapis {sciezka} odrzucony (HTTP {resp.status})")
+
+    async def _listuj_wiedze(self, folder: str) -> list[str]:
+        st, xml_bajty = await self._propfind_katalogu(folder)
+        if st == 404:
+            return []
+        if st != 200:
+            raise OSError(f"Nextcloud: nie można odczytać folderu {folder} (HTTP {st})")
+        pliki, _ = parsuj_propfind_katalogu(xml_bajty, self.cfg.nc_user.strip(), folder, (folder,))
+        return [p.nazwa.rsplit("/", 1)[-1] for p in pliki]
+
+    async def _pamiec(self, sciezka: str, dane: dict[str, Any]) -> dict[str, Any]:
+        url = (self.cfg.pamiec_url or "").strip().rstrip("/")
+        token = (self.cfg.pamiec_token or "").strip()
+        if not url or not token:
+            return {}
+        async with self._pobierz_sesje().post(
+            f"{url}{sciezka}", json=dane, headers={"Authorization": f"Bearer {token}"},
+            timeout=aiohttp.ClientTimeout(total=NC_TIMEOUT_S),
+        ) as resp:
+            resp.raise_for_status()
+            return await resp.json(content_type=None) or {}
+
+    async def _pamiec_szukaj(self, fraza: str) -> list[str]:
+        odp = await self._pamiec("/szukaj", {"pytanie": fraza[:1000], "ile": 4})
+        return [str(f.get("tekst") or "") for f in odp.get("fragmenty", [])]
+
+    async def _indeksuj_pamiec(self) -> None:
+        await self._pamiec("/indeksuj", {})
+
+    def _zbuduj_nauke(self) -> Nauka:
+        pc = self._ma_pc()
+        return Nauka(
+            model=self._model_pc if pc else self._model,
+            zapas=(self._model, self._nazwa_modelu()) if pc else None,
+            obudz=self._obudz_serwer,
+            czytaj=self._czytaj_wiedze,
+            zapisz=self._zapisz_wiedze,
+            listuj=self._listuj_wiedze,
+            pamiec_szukaj=self._pamiec_szukaj,
+            indeksuj=self._indeksuj_pamiec,
+            stan=Path(self.cfg.pliki_dir).parent / "nauka.json",
+            nazwa_modelu=self.cfg.pc_model if pc else self._nazwa_modelu(),
+            powiadom=self.powiadom,
+            teraz=self._teraz_fn,
+        )
+
+    async def _polecenie_nauki(self, rodzaj: str, tresc: str, historia: Any = None) -> web.Response:
+        def ok(tekst: str) -> web.Response:
+            return web.json_response({"ok": True, "odpowiedz": tekst, "zrodla": []}, headers=_JSON_HEADERS)
+
+        if rodzaj == "status":
+            return ok(self.nauka.opis_stanu())
+        niedostepny = web.json_response(
+            {"ok": False, "blad": "Serwer jest niedostępny lub uśpiony. Obudź serwer i ponów pytanie.",
+             "serwer_niedostepny": True},
+            status=503, headers=_JSON_HEADERS,
+        )
+        if not self._ma_nc() or not (self.cfg.ollama_url or "").strip():
+            return niedostepny
+        try:
+            if rodzaj == "zapamietaj" and not tresc:
+                wczesniejsze = [w["content"] for w in przygotuj_historie_ogolne(historia) if w["role"] == "user"]
+                if not wczesniejsze:
+                    return ok("Napisz po „zapamiętaj:”, co mam zapamiętać.")
+                tresc = wczesniejsze[-1]
+            if rodzaj == "zapamietaj":
+                return ok(await self.nauka.zapamietaj(tresc))
+            async with self._pobierz_sesje().get(
+                f"{self.cfg.ollama_url.strip().rstrip('/')}/api/version",
+                timeout=aiohttp.ClientTimeout(total=8),
+            ) as resp:
+                resp.raise_for_status()
+        except (aiohttp.ClientError, asyncio.TimeoutError, TimeoutError, OSError) as exc:
+            log.warning("Nauka: serwer niedostępny (%s)", exc)
+            return niedostepny
+        return ok(self.nauka.rozpocznij(tresc))
+
     async def _zapytaj_internet(self, pytanie: str) -> web.Response:
         def blad(tekst: str, status: int, **reszta: Any) -> web.Response:
             return web.json_response({"ok": False, "blad": tekst, **reszta}, status=status, headers=_JSON_HEADERS)
@@ -643,24 +861,8 @@ class Ekrany:
         niedostepny = "Serwer z modelem jest niedostępny lub uśpiony. Obudź serwer i ponów pytanie."
         if not ollama_url:
             return blad(niedostepny, 503, serwer_niedostepny=True)
-        nazwa_modelu = (self.cfg.ollama_model or "").strip() or "qwen3.5:4b"
-
-        async def model(wiadomosci: list[dict[str, str]]) -> str:
-            async with self._pobierz_sesje().post(
-                f"{ollama_url}/api/chat",
-                json={"model": nazwa_modelu, "stream": False, "think": False,
-                      "messages": wiadomosci, "options": {"num_ctx": 8192}},
-                timeout=aiohttp.ClientTimeout(total=ZAPYTAJ_TIMEOUT_S),
-            ) as resp:
-                resp.raise_for_status()
-                body = await resp.json(content_type=None)
-            tresc = usun_think(str(((body or {}).get("message") or {}).get("content") or ""))
-            if not tresc:
-                raise BladInternetu("Model zwrócił pustą odpowiedź.")
-            return tresc
-
         try:
-            odpowiedz, zrodla = await odpowiedz_z_internetu(pytanie, model)
+            odpowiedz, zrodla = await odpowiedz_z_internetu(pytanie, self._model)
         except BladInternetu as exc:
             return blad(str(exc), 502)
         except (aiohttp.ClientError, asyncio.TimeoutError, TimeoutError, OSError) as exc:
@@ -692,7 +894,11 @@ class Ekrany:
             )
 
         model = (self.cfg.ollama_model or "").strip() or "qwen3.5:4b"
-        wiadomosci: list[dict[str, str]] = [{"role": "system", "content": SYSTEM_PROMPT_OGOLNE}]
+        system = SYSTEM_PROMPT_OGOLNE
+        if zapamietane := await self._zapamietane():
+            system += ("\n\nTo użytkownik wyjaśnił Ci wcześniej; traktuj to jako prawdę, ważniejszą niż Twoja "
+                       "wiedza:\n" + zapamietane)
+        wiadomosci: list[dict[str, str]] = [{"role": "system", "content": system}]
         wiadomosci.extend(przygotuj_historie_ogolne(historia_raw))
         wiadomosci.append({"role": "user", "content": pytanie})
 
@@ -748,6 +954,8 @@ class Ekrany:
                         status=502,
                         headers=_JSON_HEADERS,
                     )
+                if czy_poprawka(pytanie):
+                    odpowiedz += PODPOWIEDZ_POPRAWKI
                 return web.json_response(
                     {"ok": True, "odpowiedz": odpowiedz, "zrodla": []},
                     headers=_JSON_HEADERS,
@@ -1183,6 +1391,7 @@ class Ekrany:
                         )
                     etag = _oczysc_etag(resp.headers.get("ETag"))
                     self._cache_zapisz(f"{FOLDER_ZAPISU}/{kandydat}", etag, zawartosc)
+                    await self.nauka._indeksuj_cicho()  # nowa notatka ma być znana od razu
                     return web.json_response(
                         {
                             "ok": True,

@@ -384,6 +384,7 @@ class Skrzynka(commands.Cog):
             on_zgloszenie=self._zgloszenie_z_http,
             session=self.session,
             powiadom_okazje=self._powiadom_okazje,
+            powiadom_nauke=self._powiadom_nauke,
         )
         try:
             await self.serwer.uruchom()
@@ -412,6 +413,19 @@ class Skrzynka(commands.Cog):
                 await kanal.send(content=tekst[:2000], allowed_mentions=_BEZ_WZMIANEK)
             except Exception as exc:
                 log.warning("Nie udało się wysłać powiadomienia o okazjach: %s", exc)
+
+    async def _powiadom_nauke(self, tekst: str, wazne: bool) -> None:
+        """Koniec nauki idzie jako zwykły log; wzmianka tylko, gdy się nie udała."""
+        kanal = self.bot.get_channel(self.channel_id)
+        if not isinstance(kanal, discord.abc.Messageable):
+            return
+        wzmianki = _BEZ_WZMIANEK
+        if wazne:
+            tekst = f"<@{self.owner_id}> {tekst}"
+            wzmianki = discord.AllowedMentions(
+                everyone=False, roles=False, users=[discord.Object(id=self.owner_id)]
+            )
+        await kanal.send(content=tekst[:2000], allowed_mentions=wzmianki)
 
     @tasks.loop(minutes=1)
     async def poranne_podsumowanie(self) -> None:
@@ -832,6 +846,9 @@ async def setup(bot: commands.Bot) -> None:
         pamiec_url=pamiec_url,
     )
     cfg_serwera = KonfigSerwera(
+        pc_url=os.environ.get("SKRZYNKA_PC_URL", "").strip(),
+        pc_klucz=os.environ.get("SKRZYNKA_PC_KLUCZ", "").strip(),
+        pc_model=os.environ.get("SKRZYNKA_PC_MODEL", "").strip() or "qwen4",
         ts_login=ts_login,
         port=port,
         pliki_dir=db_parent / "pliki",

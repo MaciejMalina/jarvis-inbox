@@ -27,7 +27,7 @@ LIMIT_TEKSTU_STRONY = 3000
 CZAS_STRONY_S = 12
 
 PROMPT_ZAPYTANIA = (
-    "Z prośby użytkownika zrób jedno krótkie zapytanie do wyszukiwarki internetowej (3-8 słów). "
+    "Z prośby użytkownika zrób jedno krótkie zapytanie do wyszukiwarki internetowej (3-8 słów), po polsku. "
     "Pomiń prośby o zapisanie notatki i zwroty grzecznościowe. Zwróć samo zapytanie, bez cudzysłowów."
 )
 PROMPT_ODPOWIEDZI = (
@@ -125,6 +125,18 @@ async def pobierz_strone(sesja: aiohttp.ClientSession, url: str) -> str:
     return ""
 
 
+async def pobierz_strony(adresy: list[str]) -> list[str]:
+    """Teksty stron (pusty napis, gdy się nie da); tylko publiczny internet, bez ciasteczek."""
+    lacznik = aiohttp.TCPConnector(resolver=_PubliczneDNS())
+    async with aiohttp.ClientSession(
+        connector=lacznik,
+        timeout=aiohttp.ClientTimeout(total=CZAS_STRONY_S),
+        headers={"User-Agent": "Mozilla/5.0 (compatible; skrzynka/1.0)"},
+        cookie_jar=aiohttp.DummyCookieJar(),
+    ) as sesja:
+        return list(await asyncio.gather(*(pobierz_strone(sesja, a) for a in adresy)))
+
+
 def szukaj_ddg(zapytanie: str) -> list[dict[str, str]]:
     from ddgs import DDGS  # import leniwy: testy i instalacje bez tego trybu go nie potrzebują
 
@@ -154,14 +166,7 @@ async def odpowiedz_z_internetu(
     if not wyniki:
         raise BladInternetu(f"Nic nie znalazłem w sieci dla: {fraza}")
 
-    lacznik = aiohttp.TCPConnector(resolver=_PubliczneDNS())
-    async with aiohttp.ClientSession(
-        connector=lacznik,
-        timeout=aiohttp.ClientTimeout(total=CZAS_STRONY_S),
-        headers={"User-Agent": "Mozilla/5.0 (compatible; skrzynka/1.0)"},
-        cookie_jar=aiohttp.DummyCookieJar(),
-    ) as sesja:
-        teksty = await asyncio.gather(*(pobierz_strone(sesja, w["url"]) for w in wyniki[:LICZBA_STRON]))
+    teksty = await pobierz_strony([w["url"] for w in wyniki[:LICZBA_STRON]])
 
     bloki, zrodla = [], []
     for nr, wynik in enumerate(wyniki, 1):

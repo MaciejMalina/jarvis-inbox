@@ -180,3 +180,9 @@ przez 60 dni są kasowane. Testy: `python -m pytest -q tests/test_okazje.py` (be
 ## Tryb „Internet” w „Zapytaj”
 
 Wyszukiwanie przez DuckDuckGo (`ddgs` w `requirements.txt` bota) i odpowiedź modelu z serwera ze źródłami. Do wyszukiwarki trafia tylko fraza z pytania.
+
+## Nauka („Zapytaj”, moduł `inbox/nauka.py`)
+
+- „znajdź … i dopisz do notatek” / „naucz się …”: w tle układa listę tematów, szuka w sieci i pisze notatki ze źródłami do `<folder>/Wiedza/` na Nextcloudzie (`Enova`, `IT`, `Studia`, inaczej `Notatki-AI`). Gdy w folderze leży `*moduly*.md` ze stronami producenta, plan bierze się z niego. „jak idzie nauka” pokazuje postęp.
+- „zapamiętaj: …”, „zapamiętaj to” albo „…, zapamiętaj”: dopisuje do `Wiedza/Zapamiętane.md`. Zapamiętane trafia do trybu „Ogólne”, a w „Z notatek” ma pierwszeństwo przed innymi notatkami.
+- Mocniejsza karta: `SKRZYNKA_PC_URL`, `SKRZYNKA_PC_KLUCZ`, `SKRZYNKA_PC_MODEL` (domyślnie `qwen4`) wskazują proxy budzące PC. Przy włączonym trybie gry nauka czeka; po 12 h bierze model serwera.
