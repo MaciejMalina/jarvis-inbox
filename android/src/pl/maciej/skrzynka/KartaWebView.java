@@ -91,6 +91,11 @@ final class KartaWebView {
         webView.onPause();
     }
 
+    /** Most JS → aplikacja; wołać przed pierwszym załadowaniem strony. */
+    void dodajMost(Object most, String nazwa) {
+        webView.addJavascriptInterface(most, nazwa);
+    }
+
     void przywrocStan(Bundle savedInstanceState) {
         if (savedInstanceState == null) {
             return;

@@ -38,4 +38,10 @@
     <string name="blad_start_uprawnienia">Brak uprawnień (HTTP %1$d) — sprawdź, czy Tailscale jest włączony.</string>
     <string name="blad_start_ssl">Błąd połączenia HTTPS — sprawdź adres serwera i czy Tailscale jest włączony.</string>
     <string name="blad_brak_przegladarki">Brak przeglądarki do otwarcia linku.</string>
+    <string name="kanal_czekanie">Czekanie na odpowiedź</string>
+    <string name="kanal_odpowiedzi">Odpowiedzi na pytania</string>
+    <string name="pytanie_czekam">Czekam na odpowiedź…</string>
+    <string name="pytanie_gotowe">Odpowiedź gotowa</string>
+    <string name="pytanie_blad">Nie udało się odpowiedzieć</string>
+    <string name="pytanie_brak_polaczenia">Brak połączenia z serwerem Skrzynki.</string>
 </resources>

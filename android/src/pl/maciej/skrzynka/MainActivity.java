@@ -1,5 +1,9 @@
 package pl.maciej.skrzynka;
 
+import android.webkit.JavascriptInterface;
+import android.util.Log;
+import android.content.pm.PackageManager;
+import android.content.Intent;
 import android.app.Activity;
 import android.app.KeyguardManager;
 import android.content.Context;
@@ -38,6 +42,9 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
     private static final int ZAKLADKA_WYSLIJ = 2;
     private static final int ZAKLADKA_ZAPYTAJ = 3;
     private static final int ZAKLADKA_NOTATKI = 4;
+    static final String EXTRA_ZAPYTAJ = "zapytaj";
+    private static volatile boolean naWierzchu;
+    private static volatile int zakladkaNaEkranie;
 
     private View korzenGlowny;
     private View kontenerWyslij;
@@ -179,6 +186,8 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
                             }
                         });
 
+        kartaZapytaj.dodajMost(new MostPytan(), "JarvisApka");
+
         if (savedInstanceState != null) {
             zgloszenieId = savedInstanceState.getString(STAN_ZGLOSZENIE_ID);
             wybranaZakladka = savedInstanceState.getInt(STAN_ZAKLADKA, ZAKLADKA_START);
@@ -266,7 +275,57 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
                     }
                 });
 
+        if (getIntent().getBooleanExtra(EXTRA_ZAPYTAJ, false)) {
+            wybranaZakladka = ZAKLADKA_ZAPYTAJ;
+        }
         zastosujWidokZakladki();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent.getBooleanExtra(EXTRA_ZAPYTAJ, false)) {
+            przelaczZakladke(ZAKLADKA_ZAPYTAJ);
+        }
+    }
+
+    static boolean widacZapytaj() {
+        return naWierzchu && zakladkaNaEkranie == ZAKLADKA_ZAPYTAJ;
+    }
+
+    /** Wywoływane ze strony „Zapytaj” (wątek WebView), więc przechodzimy na wątek główny. */
+    private final class MostPytan {
+        @JavascriptInterface
+        public void pytanie(final String tresc) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    poprosOPowiadomienia();
+                    Konfig.AdresStrony cel =
+                            Konfig.adresZapytaj(Konfig.pobierzSerwer(MainActivity.this));
+                    if (cel == null || tresc == null || tresc.length() > 100000) {
+                        return;
+                    }
+                    try {
+                        startForegroundService(
+                                new Intent(MainActivity.this, PytanieUsluga.class)
+                                        .putExtra(PytanieUsluga.EXTRA_ADRES, cel.url + "/api")
+                                        .putExtra(PytanieUsluga.EXTRA_PYTANIE, tresc));
+                    } catch (IllegalStateException e) {
+                        // Aplikacja już w tle: odpowiedź poczeka na serwerze, bez powiadomienia.
+                        Log.w("Skrzynka", "Nie można uruchomić czekania na odpowiedź", e);
+                    }
+                }
+            });
+        }
+    }
+
+    private void poprosOPowiadomienia() {
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                        != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 7);
+        }
     }
 
     @Override
@@ -278,6 +337,7 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
     @Override
     protected void onResume() {
         super.onResume();
+        naWierzchu = true;
         kartaStart.naWznowienieAktywnosci();
         kartaPanel.naWznowienieAktywnosci();
         kartaZapytaj.naWznowienieAktywnosci();
@@ -295,6 +355,7 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
     @Override
     protected void onPause() {
         super.onPause();
+        naWierzchu = false;
         zapiszSerwerZFormularza();
         kartaStart.naPauzeAktywnosci();
         kartaPanel.naPauzeAktywnosci();
@@ -442,6 +503,7 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
         boolean wyslijAktywny = wybranaZakladka == ZAKLADKA_WYSLIJ;
         boolean zapytajAktywny = wybranaZakladka == ZAKLADKA_ZAPYTAJ;
         boolean notatkiAktywne = wybranaZakladka == ZAKLADKA_NOTATKI;
+        zakladkaNaEkranie = wybranaZakladka;
 
         zaktualizujFlageSecure();
 

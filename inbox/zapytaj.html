@@ -622,6 +622,8 @@
       if (uzytyTryb === "ogolne") {
         payload.historia = historiaDoApi();
       }
+      // Aplikacja czeka na tę samą odpowiedź (ten sam id) i powiadamia, gdy z niej wyjdziesz.
+      if (window.JarvisApka) window.JarvisApka.pytanie(JSON.stringify(payload));
       const resp = await fetch("/zapytaj/api", {
         method: "POST",
         headers: {
