@@ -20,6 +20,7 @@ from aiohttp import web
 
 
 from .cele import STREFA, bezpieczny_tytul
+from .internet import BladInternetu, odpowiedz_z_internetu
 
 log = logging.getLogger(__name__)
 
@@ -488,9 +489,9 @@ class Ekrany:
             id_pytania = None
 
         tryb = dane.get("tryb", "notatki")
-        if tryb not in ("notatki", "ogolne"):
+        if tryb not in ("notatki", "ogolne", "internet"):
             return web.json_response(
-                {"ok": False, "blad": "Nieprawidłowy tryb (dozwolone: notatki, ogolne)."},
+                {"ok": False, "blad": "Nieprawidłowy tryb (dozwolone: notatki, ogolne, internet)."},
                 status=400,
                 headers=_JSON_HEADERS,
             )
@@ -498,6 +499,8 @@ class Ekrany:
         def _odpowiedz() -> Any:
             if tryb == "notatki":
                 return self._zapytaj_z_notatek(pytanie)
+            if tryb == "internet":
+                return self._zapytaj_internet(pytanie)
             return self._zapytaj_ogolne(pytanie, dane.get("historia"))
 
         if id_pytania is None:
@@ -629,6 +632,41 @@ class Ekrany:
                 status=503,
                 headers=_JSON_HEADERS,
             )
+
+    async def _zapytaj_internet(self, pytanie: str) -> web.Response:
+        def blad(tekst: str, status: int, **reszta: Any) -> web.Response:
+            return web.json_response({"ok": False, "blad": tekst, **reszta}, status=status, headers=_JSON_HEADERS)
+
+        if len(pytanie) > LIMIT_PYTANIA_NOTATKI:
+            return blad(f"Pytanie przekracza limit {LIMIT_PYTANIA_NOTATKI} znaków.", 400)
+        ollama_url = (self.cfg.ollama_url or "").strip().rstrip("/")
+        niedostepny = "Serwer z modelem jest niedostępny lub uśpiony. Obudź serwer i ponów pytanie."
+        if not ollama_url:
+            return blad(niedostepny, 503, serwer_niedostepny=True)
+        nazwa_modelu = (self.cfg.ollama_model or "").strip() or "qwen3.5:4b"
+
+        async def model(wiadomosci: list[dict[str, str]]) -> str:
+            async with self._pobierz_sesje().post(
+                f"{ollama_url}/api/chat",
+                json={"model": nazwa_modelu, "stream": False, "think": False,
+                      "messages": wiadomosci, "options": {"num_ctx": 8192}},
+                timeout=aiohttp.ClientTimeout(total=ZAPYTAJ_TIMEOUT_S),
+            ) as resp:
+                resp.raise_for_status()
+                body = await resp.json(content_type=None)
+            tresc = usun_think(str(((body or {}).get("message") or {}).get("content") or ""))
+            if not tresc:
+                raise BladInternetu("Model zwrócił pustą odpowiedź.")
+            return tresc
+
+        try:
+            odpowiedz, zrodla = await odpowiedz_z_internetu(pytanie, model)
+        except BladInternetu as exc:
+            return blad(str(exc), 502)
+        except (aiohttp.ClientError, asyncio.TimeoutError, TimeoutError, OSError) as exc:
+            log.warning("Tryb internet: model niedostępny (%s)", exc)
+            return blad(niedostepny, 503, serwer_niedostepny=True)
+        return web.json_response({"ok": True, "odpowiedz": odpowiedz, "zrodla": zrodla}, headers=_JSON_HEADERS)
 
     async def _zapytaj_ogolne(self, pytanie: str, historia_raw: Any) -> web.Response:
         if len(pytanie) > LIMIT_PYTANIA_OGOLNE:

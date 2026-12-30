@@ -13,7 +13,6 @@ import java.net.ConnectException;
 import java.net.HttpURLConnection;
 import java.net.NoRouteToHostException;
 import java.net.SocketTimeoutException;
-import java.net.URL;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -58,11 +57,13 @@ final class WysylkaHttp {
             throw new BladWysylki("Można wysłać maksymalnie 10 plików naraz.");
         }
 
+        // Zadanie mogło powstać z innym adresem niż ten, który działa teraz (dom / poza domem).
+        baza = Dom.wybierz(baza);
+
         String granica = "----SkrzynkaBoundary" + UUID.randomUUID().toString().replace("-", "");
         HttpURLConnection conn = null;
         try {
-            URL url = new URL(baza + cel.sciezka);
-            conn = (HttpURLConnection) url.openConnection();
+            conn = Dom.otworz(baza + cel.sciezka);
             conn.setRequestMethod("POST");
             conn.setDoOutput(true);
             conn.setUseCaches(false);
@@ -132,9 +133,10 @@ final class WysylkaHttp {
         if (!baza.startsWith("https://")) {
             throw new BladWysylki("Adres serwera musi zaczynać się od https://");
         }
+        baza = Dom.wybierz(baza);
         HttpURLConnection conn = null;
         try {
-            conn = (HttpURLConnection) new URL(baza + "/komputery").openConnection();
+            conn = Dom.otworz(baza + "/komputery");
             conn.setRequestMethod("GET");
             conn.setConnectTimeout(10000);
             conn.setReadTimeout(10000);

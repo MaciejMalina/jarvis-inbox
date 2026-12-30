@@ -37,6 +37,7 @@ public class ShareActivity extends Activity implements WysylkaManager.Listener {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Dom.init(this);
         setContentView(R.layout.activity_share);
         setFinishOnTouchOutside(false);
 

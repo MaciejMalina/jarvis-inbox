@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import tempfile
+from types import SimpleNamespace
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -292,6 +293,35 @@ class TestSilnik(unittest.IsolatedAsyncioTestCase):
         assert w_ost
         self.assertEqual(w_ost.status, "blad")
         self.assertEqual(kolejka.pobierz(zgl_id)["proby"], 3)  # type: ignore[index]
+
+    async def test_obrazek_odrzucony_przez_paperless_idzie_do_nextclouda(self) -> None:
+        from unittest.mock import AsyncMock
+
+        from inbox.cele import BladTrwaly
+
+        with tempfile.TemporaryDirectory() as tmp:
+            sc = Path(tmp) / "0_foto.jpg"
+            sc.write_bytes(b"jpg")
+            kolejka = Kolejka(Path(tmp) / "k.db")
+            cele = SimpleNamespace(
+                ma_paperless=lambda: True,
+                ma_nextcloud=lambda: True,
+                wyslij_do_paperless=AsyncMock(return_value="tid"),
+                czekaj_na_paperless=AsyncMock(side_effect=BladTrwaly("SubprocessOutputError")),
+                wyslij_plik_nc=AsyncMock(return_value={"url": "http://nc/foto.jpg", "nazwa": "foto.jpg"}),
+            )
+            silnik = Silnik(kolejka, cele, None, KonfigSilnika())  # type: ignore[arg-type]
+            silnik.zapewnij_serwer = AsyncMock()  # type: ignore[method-assign]
+            pliki = [{"nazwa": "foto.jpg", "mime": "image/jpeg", "sciezka": str(sc)}]
+            zgl = kolejka.dodaj("", zrodlo="app", discord_msg_id="app:1", pliki=pliki)
+            assert zgl is not None
+
+            wynik = await silnik._wykonaj_dokument(zgl, "foto", "", pliki, datetime.now())
+
+            self.assertEqual(wynik.status, "zrobione")
+            self.assertEqual(wynik.cofnij, {"cel": "plik", "urls": ["http://nc/foto.jpg"]})
+            self.assertIn("Zapisano w Nextcloudzie", wynik.komunikat)
+            kolejka.zamknij()
 
     async def test_dokument_przy_uspionym_serwerze_budzi_paperless_bez_ollamy(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

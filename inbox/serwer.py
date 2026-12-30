@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 import aiohttp
 from aiohttp import web
 
+from .dom import Dom, aplikacja_panelu
 from .ekrany import Ekrany
 from .komputery import Komputery
 from .kolejka import Kolejka
@@ -62,6 +63,9 @@ class KonfigSerwera:
     limit_bajtow: int = LIMIT_BAJTOW_DOMYSLNY
     limit_tekstu: int = LIMIT_TEKSTU_DOMYSLNY
     max_plikow: int = MAX_PLIKOW_DOMYSLNY
+    dom_host: str = ""  # adres malinki w sieci domowej; pusty = dostęp tylko przez Tailscale
+    dom_port: int = 8450
+    dom_port_panelu: int = 8451
 
 
 def _url_dozwolony(url: str) -> bool:
@@ -161,6 +165,8 @@ class SerwerHTTP:
         self._site: web.TCPSite | None = None
         self._blokady_uuid: dict[str, asyncio.Lock] = {}
         self._zadania: set[asyncio.Task[Any]] = set()
+        self.dom: Dom | None = None
+        self._runner_panelu: web.AppRunner | None = None
         self.ekrany = Ekrany(
             cfg=cfg,
             autoryzacja_ok=self._autoryzacja_ok,
@@ -187,6 +193,9 @@ class SerwerHTTP:
         self._wlasna_sesja = None
 
     def _autoryzacja_ok(self, request: web.Request) -> bool:
+        # request.secure = połączenie TLS prosto do nas, czyli port domowy (tailscale serve mówi po HTTP).
+        if request.secure:
+            return self.dom is not None and self.dom.klucz_ok(request)
         oczekiwany = self.cfg.ts_login.strip()
         if not oczekiwany:
             return False
@@ -215,6 +224,24 @@ class SerwerHTTP:
         if not self._autoryzacja_ok(request):
             return web.json_response({"ok": False, "blad": "Brak uprawnień."}, status=403)
         return web.json_response({"ok": True})
+
+    async def _dom_konfiguracja(self, request: web.Request) -> web.Response:
+        """Dane do połączenia domowego - wydawane wyłącznie przez Tailscale."""
+        if request.secure or not self._autoryzacja_ok(request):
+            return web.json_response({"ok": False, "blad": "Brak uprawnień."}, status=403)
+        if self.dom is None:
+            return web.json_response({"ok": False, "blad": "Dostęp domowy wyłączony."}, status=404)
+        host = self.cfg.dom_host
+        return web.json_response(
+            {
+                "ok": True,
+                "url": f"https://{host}:{self.cfg.dom_port}",
+                "port_panelu": self.cfg.dom_port_panelu,
+                "odcisk": self.dom.odcisk,
+                "klucz": self.dom.klucz,
+            },
+            headers={"Cache-Control": "no-store"},
+        )
 
     async def _apk(self, request: web.Request) -> web.StreamResponse:
         if not self._autoryzacja_ok(request):
@@ -542,6 +569,7 @@ class SerwerHTTP:
         app = web.Application()
         app.router.add_get("/zdrowie", self._zdrowie)
         app.router.add_get("/apk", self._apk)
+        app.router.add_get("/dom", self._dom_konfiguracja)
         app.router.add_post("/zgloszenie", self._zgloszenie)
         app.router.add_get("/start", self._start)
         app.router.add_get("/start/stan", self._start_stan)
@@ -570,12 +598,35 @@ class SerwerHTTP:
         await self._site.start()
         self.okazje.uruchom()
         log.info("Serwer HTTP Skrzynki nasłuchuje na http://localhost:%d", self.cfg.port)
+        try:
+            await self._uruchom_dom()
+        except Exception as exc:  # brak openssl albo zajęty port nie może położyć dostępu przez Tailscale
+            self.dom = None
+            log.error("Nie udało się uruchomić dostępu domowego: %s", exc)
         return True
+
+    async def _uruchom_dom(self) -> None:
+        host = self.cfg.dom_host.strip()
+        if not host or self._runner is None:
+            return
+        dom = Dom(Path(self.cfg.pliki_dir).parent / "dom")
+        await asyncio.to_thread(dom.przygotuj, host)
+        self.dom = dom
+        await web.TCPSite(self._runner, host=host, port=self.cfg.dom_port, ssl_context=dom.ssl).start()
+        panel = self.cfg.panel_url.strip()
+        if panel:
+            self._runner_panelu = web.AppRunner(aplikacja_panelu(dom, panel), access_log=None)
+            await self._runner_panelu.setup()
+            await web.TCPSite(self._runner_panelu, host=host, port=self.cfg.dom_port_panelu, ssl_context=dom.ssl).start()
+        log.info("Dostęp domowy: https://%s:%d (panel :%d)", host, self.cfg.dom_port, self.cfg.dom_port_panelu)
 
     async def zatrzymaj(self) -> None:
         for task in list(self._zadania):
             task.cancel()
         await self.okazje.zatrzymaj()
+        if self._runner_panelu is not None:
+            await self._runner_panelu.cleanup()
+            self._runner_panelu = None
         if self._runner is not None:
             await self._runner.cleanup()
             self._runner = None

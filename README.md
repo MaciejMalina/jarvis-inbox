@@ -172,3 +172,11 @@ i zapisuje wyniki w `data/okazje.db`. Pierwszy przebieg nowego szukania zapisuje
 kolejne nowe trafienia idą na `DISCORD_CH_OKAZJE` jednym zbiorczym komunikatem. Przycisk „Sprawdź teraz” działa
 najwyżej co 60 s. Przy odpowiedzi 403 albo 429 serwis zostaje wstrzymany na 2 h. Trafienia nieobecne w źródle
 przez 60 dni są kasowane. Testy: `python -m pytest -q tests/test_okazje.py` (bez sieci).
+
+## Dostęp w domu bez Tailscale
+
+`SKRZYNKA_DOM_HOST=<adres malinki w sieci domowej>` włącza HTTPS na portach 8450 (Skrzynka) i 8451 (panel). Certyfikat i klucz powstają w `data/dom/`; aplikacja pobiera je raz przez Tailscale (`GET /dom`) i potem w domu łączy się bezpośrednio. Usunięcie `data/dom/klucz.txt` i restart unieważnia klucz.
+
+## Tryb „Internet” w „Zapytaj”
+
+Wyszukiwanie przez DuckDuckGo (`ddgs` w `requirements.txt` bota) i odpowiedź modelu z serwera ze źródłami. Do wyszukiwarki trafia tylko fraza z pytania.

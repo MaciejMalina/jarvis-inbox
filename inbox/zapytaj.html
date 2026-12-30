@@ -90,6 +90,10 @@
     font-weight: 600;
     cursor: pointer;
   }
+  .zapisz-notatke {
+    margin-top: 10px;
+    white-space: normal;
+  }
   .przycisk-maly:disabled {
     opacity: 0.45;
     cursor: default;
@@ -99,7 +103,7 @@
   }
   .przelacznik {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr 1fr 1fr;
     gap: 6px;
     background: var(--karta);
     border: 1px solid var(--ramka);
@@ -324,6 +328,7 @@
     <div class="przelacznik" role="tablist" aria-label="Tryb odpowiedzi">
       <button id="tryb-notatki" class="tryb-btn aktywny" type="button" role="tab" aria-selected="true">Z notatek</button>
       <button id="tryb-ogolne" class="tryb-btn" type="button" role="tab" aria-selected="false">Ogólne</button>
+      <button id="tryb-internet" class="tryb-btn" type="button" role="tab" aria-selected="false">Internet</button>
     </div>
 
     <main id="rozmowa" class="rozmowa" aria-live="polite"></main>
@@ -360,11 +365,29 @@
   const btnWyczysc = el("btn-wyczysc");
   const btnNotatki = el("tryb-notatki");
   const btnOgolne = el("tryb-ogolne");
+  const btnInternet = el("tryb-internet");
+  const TRYBY = {
+    notatki: { nazwa: "Z notatek", btn: btnNotatki, pole: "Zapytaj o swoje notatki…",
+      opis: "Tryb „Z notatek” szuka odpowiedzi w Twoich notatkach na Nextcloudzie." },
+    ogolne: { nazwa: "Ogólne", btn: btnOgolne, pole: "Zadaj ogólne pytanie…",
+      opis: "Tryb „Ogólne” rozmawia bezpośrednio z lokalnym modelem." },
+    internet: { nazwa: "Internet", btn: btnInternet, pole: "Czego poszukać w sieci?",
+      opis: "Tryb „Internet” szuka w sieci i podaje źródła. Do wyszukiwarki trafia tylko Twoje pytanie." }
+  };
   const banerBlad = el("baner-blad");
   const banerTekst = el("baner-blad-tekst");
   const btnObudz = el("btn-obudz");
   const btnPonow = el("btn-ponow");
   const banerWakeInfo = el("baner-wake-info");
+
+  // W aplikacji trzymamy stan po stronie telefonu: w domu i poza domem strona ma inny adres,
+  // więc localStorage rozdzieliłby rozmowę na dwie.
+  const apka = window.JarvisApka;
+  const magazyn = apka && apka.zapisz ? {
+    getItem: (k) => apka.odczytaj(k) || localStorage.getItem(k),
+    setItem: (k, v) => apka.zapisz(k, v),
+    removeItem: (k) => { apka.zapisz(k, ""); localStorage.removeItem(k); }
+  } : localStorage;
 
   let tryb = "notatki";
   let historia = [];
@@ -394,11 +417,11 @@
 
   function wczytajStan() {
     try {
-      const zapisanyTryb = localStorage.getItem(KLUCZ_TRYB);
-      if (zapisanyTryb === "notatki" || zapisanyTryb === "ogolne") {
+      const zapisanyTryb = magazyn.getItem(KLUCZ_TRYB);
+      if (Object.prototype.hasOwnProperty.call(TRYBY, zapisanyTryb || "")) {
         tryb = zapisanyTryb;
       }
-      const surowa = localStorage.getItem(KLUCZ_HISTORIA);
+      const surowa = magazyn.getItem(KLUCZ_HISTORIA);
       if (surowa) {
         const parsowana = JSON.parse(surowa);
         if (Array.isArray(parsowana)) {
@@ -414,8 +437,8 @@
 
   function zapiszStan() {
     try {
-      localStorage.setItem(KLUCZ_TRYB, tryb);
-      localStorage.setItem(KLUCZ_HISTORIA, JSON.stringify(historia.slice(-MAX_ZAPISANYCH)));
+      magazyn.setItem(KLUCZ_TRYB, tryb);
+      magazyn.setItem(KLUCZ_HISTORIA, JSON.stringify(historia.slice(-MAX_ZAPISANYCH)));
     } catch (_) {
       // Brak dostępu lub przepełniony localStorage — pomijamy cicho.
     }
@@ -423,8 +446,8 @@
 
   function pamietaj(klucz, wartosc) {
     try {
-      if (wartosc) localStorage.setItem(klucz, wartosc);
-      else localStorage.removeItem(klucz);
+      if (wartosc) magazyn.setItem(klucz, wartosc);
+      else magazyn.removeItem(klucz);
     } catch (_) {
       // Bez localStorage tracimy tylko wznawianie.
     }
@@ -432,7 +455,7 @@
 
   function odczytaj(klucz) {
     try {
-      return localStorage.getItem(klucz) || "";
+      return magazyn.getItem(klucz) || "";
     } catch (_) {
       return "";
     }
@@ -458,13 +481,12 @@
 
   function ustawTryb(nowy) {
     if (wTrakcie) return;
-    tryb = nowy === "ogolne" ? "ogolne" : "notatki";
-    btnNotatki.className = "tryb-btn" + (tryb === "notatki" ? " aktywny" : "");
-    btnOgolne.className = "tryb-btn" + (tryb === "ogolne" ? " aktywny" : "");
-    btnNotatki.setAttribute("aria-selected", tryb === "notatki" ? "true" : "false");
-    btnOgolne.setAttribute("aria-selected", tryb === "ogolne" ? "true" : "false");
-    poleEl.placeholder =
-      tryb === "notatki" ? "Zapytaj o swoje notatki…" : "Zadaj ogólne pytanie…";
+    tryb = TRYBY[nowy] ? nowy : "notatki";
+    for (const klucz of Object.keys(TRYBY)) {
+      TRYBY[klucz].btn.className = "tryb-btn" + (tryb === klucz ? " aktywny" : "");
+      TRYBY[klucz].btn.setAttribute("aria-selected", tryb === klucz ? "true" : "false");
+    }
+    poleEl.placeholder = TRYBY[tryb].pole;
     zapiszStan();
     if (historia.length === 0 && !wTrakcie) {
       renderujRozmowe();
@@ -476,6 +498,7 @@
     btnWyczysc.disabled = wTrakcie || historia.length === 0;
     btnNotatki.disabled = wTrakcie;
     btnOgolne.disabled = wTrakcie;
+    btnInternet.disabled = wTrakcie;
     btnPonow.disabled = wTrakcie;
     btnObudz.disabled = budzenieWTrakcie;
     poleEl.disabled = wTrakcie;
@@ -512,7 +535,7 @@
     const box = utworz("div", "wiadomosc " + (wpis.rola === "user" ? "user" : "assistant"));
     if (wpis.rola === "assistant" && wpis.tryb) {
       box.appendChild(
-        utworz("div", "wiadomosc-meta", wpis.tryb === "notatki" ? "Z notatek" : "Ogólne")
+        utworz("div", "wiadomosc-meta", (TRYBY[wpis.tryb] || TRYBY.ogolne).nazwa)
       );
     }
     box.appendChild(utworz("div", "", wpis.tresc));
@@ -535,17 +558,44 @@
         box.appendChild(zrBox);
       }
     }
+    if (wpis.rola === "assistant" && wpis.tresc) {
+      const zapisz = utworz("button", "przycisk-maly zapisz-notatke", "Zapisz do notatek");
+      zapisz.type = "button";
+      zapisz.addEventListener("click", () => zapiszNotatke(wpis, zapisz));
+      box.appendChild(zapisz);
+    }
     return box;
+  }
+
+  async function zapiszNotatke(wpis, przycisk) {
+    const nr = historia.indexOf(wpis);
+    const pytanie = nr > 0 ? historia[nr - 1].tresc : "Odpowiedź";
+    const zrodla = (wpis.zrodla || [])
+      .filter((z) => z && z.nazwa)
+      .map((z) => "- " + z.nazwa + (z.link ? " — " + z.link : ""));
+    const tresc = "Pytanie: " + pytanie + "\n\n" + wpis.tresc +
+      (zrodla.length ? "\n\nŹródła:\n" + zrodla.join("\n") : "");
+    przycisk.disabled = true;
+    przycisk.textContent = "Zapisuję…";
+    try {
+      const resp = await fetch("/notatki/api", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Skrzynka": "1" },
+        body: JSON.stringify({ tytul: pytanie.slice(0, 70), tresc: tresc })
+      });
+      const body = await resp.json();
+      if (!resp.ok || !body.ok) throw new Error(body.blad || "HTTP " + resp.status);
+      przycisk.textContent = "Zapisano w notatkach";
+    } catch (e) {
+      przycisk.disabled = false;
+      przycisk.textContent = "Nie udało się — ponów";
+    }
   }
 
   function renderujRozmowe() {
     rozmowaEl.replaceChildren();
     if (historia.length === 0 && !wTrakcie) {
-      const opis =
-        tryb === "notatki"
-          ? "Tryb „Z notatek” szuka odpowiedzi w Twoich notatkach na Nextcloudzie."
-          : "Tryb „Ogólne” rozmawia bezpośrednio z lokalnym modelem.";
-      rozmowaEl.appendChild(utworz("div", "pusto", opis));
+      rozmowaEl.appendChild(utworz("div", "pusto", TRYBY[tryb].opis));
       zaktualizujKontrolki();
       return;
     }
@@ -588,8 +638,8 @@
     if (!pytanie) return;
 
     const uzytyTryb = wybranyTryb || tryb;
-    if (uzytyTryb === "notatki" && pytanie.length > 1000) {
-      pokazBlad("Pytanie w trybie z notatek może mieć maksymalnie 1000 znaków.", false, null);
+    if (uzytyTryb !== "ogolne" && pytanie.length > 1000) {
+      pokazBlad("Pytanie w tym trybie może mieć maksymalnie 1000 znaków.", false, null);
       return;
     }
 
@@ -741,6 +791,9 @@
   });
   btnOgolne.addEventListener("click", function () {
     ustawTryb("ogolne");
+  });
+  btnInternet.addEventListener("click", function () {
+    ustawTryb("internet");
   });
 
   btnWyczysc.addEventListener("click", function () {

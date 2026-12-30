@@ -19,7 +19,13 @@ final class Konfig {
         return ctx.getString(R.string.domyslny_serwer);
     }
 
+    /** Adres, z którego teraz korzystać: w domu bezpośredni, poza domem zapisany (Tailscale). */
     static String pobierzSerwer(Context ctx) {
+        String domowy = Dom.aktywny();
+        return domowy != null ? domowy : pobierzZapisany(ctx);
+    }
+
+    static String pobierzZapisany(Context ctx) {
         SharedPreferences prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String zapisany = prefs.getString(KLUCZ_SERWER, domyslny(ctx));
         if (zapisany == null || zapisany.trim().isEmpty()) {
@@ -96,7 +102,8 @@ final class Konfig {
         }
         String hostDoUri =
                 (host.contains(":") && !host.startsWith("[")) ? ("[" + host + "]") : host;
-        String origin = "https://" + hostDoUri + ":" + PORT_PANELU;
+        int port = baza.equals(Dom.aktywny()) ? Dom.portPanelu() : PORT_PANELU;
+        String origin = "https://" + hostDoUri + ":" + port;
         return new AdresStrony(origin + "/?telefon=1", Uri.parse(origin));
     }
 

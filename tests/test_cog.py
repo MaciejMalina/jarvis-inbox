@@ -137,6 +137,24 @@ class TestCogSkrzynka(unittest.IsolatedAsyncioTestCase):
             finally:
                 cog.kolejka.zamknij()
 
+    async def test_wzmianka_tylko_gdy_zgloszenie_nie_przeszlo(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            kanal = _FakeChannel()
+            cog = self._zbuduj_cog(Path(tmpdir), kanal)
+            try:
+                for status, wzmianka in (("zrobione", False), ("pozniej", False), ("blad", True)):
+                    wynik = SimpleNamespace(
+                        status=status, kategoria="notatka", komunikat="wynik", cofnij=None, kandydaci=None
+                    )
+                    cog.silnik = SimpleNamespace(przetworz=AsyncMock(return_value=wynik))  # type: ignore[assignment]
+                    zgl = cog.kolejka.dodaj(f"sprawa {status}", zrodlo="app", discord_msg_id=f"app:{status}")
+                    assert zgl is not None
+                    kanal.wyslane.clear()
+                    await cog._przetworz_i_odpowiedz(zgl, message=None)
+                    self.assertEqual(any("<@456>" in w for w in kanal.wyslane), wzmianka, status)
+            finally:
+                cog.kolejka.zamknij()
+
     async def test_on_message_zapisuje_wszystkie_zalaczniki_na_dysk(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp = Path(tmpdir)

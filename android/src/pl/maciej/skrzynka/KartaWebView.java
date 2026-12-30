@@ -303,6 +303,11 @@ final class KartaWebView {
                     @Override
                     public void onReceivedSslError(
                             WebView view, SslErrorHandler handler, SslError error) {
+                        // Własny certyfikat malinki przechodzi tylko, gdy zgadza się przypięty odcisk.
+                        if (Dom.certyfikatPasuje(error)) {
+                            handler.proceed();
+                            return;
+                        }
                         handler.cancel();
                         if (webView == null) {
                             return;
@@ -334,6 +339,7 @@ final class KartaWebView {
         postep.setVisibility(View.VISIBLE);
         webView.setVisibility(zakladkaAktywna ? View.VISIBLE : View.GONE);
         webView.stopLoading();
+        Dom.ustawCiastko(cel.url);
         webView.loadUrl(cel.url);
     }
 

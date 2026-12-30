@@ -94,6 +94,7 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Dom.init(this);
         setContentView(R.layout.activity_main);
 
         korzenGlowny = findViewById(R.id.korzen_glowny);
@@ -202,7 +203,7 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
                 kartaNotatki.przywrocStan(savedInstanceState);
             }
         } else {
-            poleSerwer.setText(Konfig.pobierzSerwer(this));
+            poleSerwer.setText(Konfig.pobierzZapisany(this));
         }
 
         if (zgloszenieId == null || zgloszenieId.isEmpty()) {
@@ -296,6 +297,19 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
     /** Wywoływane ze strony „Zapytaj” (wątek WebView), więc przechodzimy na wątek główny. */
     private final class MostPytan {
         @JavascriptInterface
+        public void zapisz(String klucz, String wartosc) {
+            if (klucz != null && klucz.startsWith("jarvis_zapytaj_")
+                    && (wartosc == null || wartosc.length() < 1000000)) {
+                getSharedPreferences("zapytaj", MODE_PRIVATE).edit().putString(klucz, wartosc).apply();
+            }
+        }
+
+        @JavascriptInterface
+        public String odczytaj(String klucz) {
+            return getSharedPreferences("zapytaj", MODE_PRIVATE).getString(klucz, "");
+        }
+
+        @JavascriptInterface
         public void pytanie(final String tresc) {
             runOnUiThread(new Runnable() {
                 @Override
@@ -338,6 +352,15 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
     protected void onResume() {
         super.onResume();
         naWierzchu = true;
+        // Po wyjściu z domu albo powrocie przełączamy adres i przeładowujemy zakładkę.
+        Dom.odswiez(new Runnable() {
+            @Override
+            public void run() {
+                if (!isFinishing() && !isDestroyed() && naWierzchu) {
+                    zastosujWidokZakladki();
+                }
+            }
+        });
         kartaStart.naWznowienieAktywnosci();
         kartaPanel.naWznowienieAktywnosci();
         kartaZapytaj.naWznowienieAktywnosci();

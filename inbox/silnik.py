@@ -150,6 +150,12 @@ def _opis_wykonania(kategoria: str, tytul: str, termin: str | None, cofnij: dict
     return f"Wykonano ({kategoria}): {tytul}"
 
 
+def _czy_obraz(plik: dict[str, Any]) -> bool:
+    mime = str(plik.get("mime") or "").lower()
+    rozsz = Path(str(plik.get("nazwa") or "")).suffix.lower()
+    return mime.startswith("image/") or rozsz in (".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".gif")
+
+
 class Silnik:
     """Koordynuje przetwarzanie zgłoszeń, budzenie serwera i bezpieczne cofanie."""
 
@@ -321,7 +327,8 @@ class Silnik:
         do_paperless = [
             p
             for p in aktywne
-            if czy_plik_do_paperless(str(p.get("nazwa", "")), str(p.get("mime", "")), pozwol_txt=True)
+            if not p.get("paperless_odrzucony")
+            and czy_plik_do_paperless(str(p.get("nazwa", "")), str(p.get("mime", "")), pozwol_txt=True)
         ]
         do_nextcloud = [p for p in aktywne if p not in do_paperless]
 
@@ -374,7 +381,19 @@ class Silnik:
                     p["paperless_task_id"] = task_id
                     self.kolejka.zaktualizuj(zgl_id, pliki=pliki)
 
-                wynik_task = await self.cele.czekaj_na_paperless(task_id)
+                try:
+                    wynik_task = await self.cele.czekaj_na_paperless(task_id)
+                except BladTrwaly as exc:
+                    # Zdjęcie bez tekstu wywraca OCR w Paperlessie - to nie dokument, więc idzie do Nextclouda.
+                    if not (_czy_obraz(p) and self.cele.ma_nextcloud()):
+                        raise
+                    log.warning("Paperless odrzucił obrazek #%d, zapisuję w Nextcloudzie: %s", zgl_id, exc)
+                    p["paperless_odrzucony"] = True
+                    self.kolejka.zaktualizuj(zgl_id, pliki=pliki)
+                    await self.zapewnij_serwer(uslugi=("nextcloud",), na_budzenie=na_budzenie)
+                    do_nextcloud.append(p)
+                    linie.append(f"Paperless nie odczytał obrazka {nazwa} (brak tekstu?).")
+                    continue
                 _usun_plik_lokalny(p.get("sciezka"))
                 p["paperless_done"] = True
                 p["paperless_duplikat"] = bool(wynik_task["duplikat"])

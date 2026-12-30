@@ -507,6 +507,25 @@ class Skrzynka(commands.Cog):
                 resp.raise_for_status()
                 return (await resp.text()).strip()
 
+    async def _oznacz_blad(self, row: dict[str, Any]) -> None:
+        """Osobna wiadomość ze wzmianką, gdy zgłoszenie ostatecznie nie przeszło.
+
+        Reszta kanału idzie bez wzmianek (log), a edycja wiadomości nie wysyła powiadomienia.
+        """
+        kanal = self.bot.get_channel(self.channel_id)
+        if not isinstance(kanal, discord.abc.Messageable):
+            return
+        skrot = _skrot_zgloszenia(row.get("tekst", ""), row.get("pliki") or [])
+        try:
+            await kanal.send(
+                content=f"<@{self.owner_id}> ⚠️ Nie przeszło: „{skrot}” — powód wyżej."[:2000],
+                allowed_mentions=discord.AllowedMentions(
+                    everyone=False, roles=False, users=[discord.Object(id=self.owner_id)]
+                ),
+            )
+        except Exception as exc:
+            log.warning("Nie udało się wysłać alertu o błędzie: %s", exc)
+
     async def _wyslij_lub_edytuj(
         self,
         wiadomosc_zrodlowa: discord.Message | None,
@@ -630,6 +649,8 @@ class Skrzynka(commands.Cog):
                     await self._wyslij_lub_edytuj(
                         message, odpowiedz_msg, row.get("discord_msg_id"), msg_err
                     )
+                if nowy_status == "blad":
+                    await self._oznacz_blad(row)
                 return
 
             # Usuń pliki audio dopiero po udanej transkrypcji.
@@ -667,6 +688,8 @@ class Skrzynka(commands.Cog):
         await self._wyslij_lub_edytuj(
             message, odpowiedz_msg, row.get("discord_msg_id"), tresc, view=widok
         )
+        if wynik.status == "blad":
+            await self._oznacz_blad(row)
 
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message) -> None:
@@ -824,6 +847,7 @@ async def setup(bot: commands.Bot) -> None:
         pamiec_token=pamiec_token,
         ollama_url=ollama_url,
         ollama_model=ollama_model,
+        dom_host=os.environ.get("SKRZYNKA_DOM_HOST", "").strip(),
     )
 
     podsumowanie_o = None

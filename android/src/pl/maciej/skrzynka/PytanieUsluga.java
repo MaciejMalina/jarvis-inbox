@@ -20,7 +20,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
@@ -128,7 +127,7 @@ public final class PytanieUsluga extends Service {
     }
 
     private static JSONObject wyslij(String adres, String tresc) throws IOException, JSONException {
-        HttpURLConnection polaczenie = (HttpURLConnection) new URL(adres).openConnection();
+        HttpURLConnection polaczenie = Dom.otworz(adres);
         try {
             polaczenie.setRequestMethod("POST");
             polaczenie.setInstanceFollowRedirects(false);
