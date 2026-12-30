@@ -281,9 +281,10 @@ public class MainActivity extends Activity implements WysylkaManager.Listener {
         kartaStart.naWznowienieAktywnosci();
         kartaPanel.naWznowienieAktywnosci();
         kartaZapytaj.naWznowienieAktywnosci();
-        if (notatkiOdblokowane) {
-            kartaNotatki.naWznowienieAktywnosci();
-        } else if (wybranaZakladka == ZAKLADKA_NOTATKI) {
+        // Także przy zablokowanych notatkach: po odcisku nie ma kolejnego onResume, a karta
+        // bez tej informacji ładuje stronę do wstrzymanej przeglądarki (pusty ekran).
+        kartaNotatki.naWznowienieAktywnosci();
+        if (!notatkiOdblokowane && wybranaZakladka == ZAKLADKA_NOTATKI) {
             zaktualizujEkranBlokadyNotatek();
         }
         if (wybranaZakladka == ZAKLADKA_WYSLIJ) {
