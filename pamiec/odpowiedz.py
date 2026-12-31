@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Sequence
 from pathlib import PurePosixPath
@@ -150,9 +151,19 @@ async def odpowiedz_na_pytanie(
     }
     endpoint = f"{ollama_url.rstrip('/')}/api/chat"
     timeout = aiohttp.ClientTimeout(total=timeout_s)
+    # Wszystkie warstwy na karcie: na GTX 960 to ok. 1,5x szybsze odpowiedzi (Ollama sama zostawia część na CPU).
+    warstwy = os.environ.get("PAMIEC_NUM_GPU", "")
+    if warstwy.isdigit():
+        payload["options"]["num_gpu"] = int(warstwy)
     async with session.post(endpoint, json=payload, timeout=timeout) as resp:
-        resp.raise_for_status()
-        dane = await resp.json()
+        ciasno = resp.status == 500 and payload["options"].pop("num_gpu", None) is not None
+        if not ciasno:
+            resp.raise_for_status()
+            dane = await resp.json()
+    if ciasno:  # zabrakło VRAM: jeszcze raz z domyślnym podziałem
+        async with session.post(endpoint, json=payload, timeout=timeout) as resp:
+            resp.raise_for_status()
+            dane = await resp.json()
 
     surowa = ""
     if isinstance(dane, dict):

@@ -63,7 +63,7 @@ _ID_PYTANIA = re.compile(r"[0-9a-zA-Z-]{8,64}")
 MAX_PROB_NAZWY = 20
 DOMYSLNE_FOLDERY_NOTATEK = (
     "Skrzynka", "Pamiec", "Notatki-AI", "YTFactory/vault", "YTFactory/kanal-2",
-    "Enova/Wiedza", "IT/Wiedza", "Studia/Wiedza",
+    "Enova/Wiedza", "Enova/Baza-wiedzy", "IT/Wiedza", "Studia/Wiedza",
 )
 FOLDER_ZAPISU = "Skrzynka"
 FOLDERY_ZAPISU_WIEDZY = frozenset(f"{f}/{PODFOLDER}" for f in (*FOLDERY_WIEDZY, FOLDER_DOMYSLNY))
