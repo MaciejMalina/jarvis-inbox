@@ -41,10 +41,12 @@ New-Item -ItemType Directory -Force -Path $katalog | Out-Null
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'odbiornik.ps1') -Destination $skrypt -Force
 
 $argumenty = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$skrypt`" -Serwer $Serwer -Cel $Cel"
+# Sam -WindowStyle Hidden nie wystarcza, gdy domyślnym terminalem jest Windows Terminal.
+$argumentyConhost = "--headless powershell.exe $argumenty"
 
 try {
     # Zadanie Harmonogramu: przy logowaniu bieżącego użytkownika, bez praw administratora, z restartem po awarii.
-    $akcja = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $argumenty
+    $akcja = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument $argumentyConhost
     $wyzwalacz = New-ScheduledTaskTrigger -AtLogOn -User $uzytkownik
     $zasada = New-ScheduledTaskPrincipal -UserId $uzytkownik -LogonType Interactive -RunLevel Limited
     $ustawienia = New-ScheduledTaskSettingsSet -Hidden -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
@@ -59,10 +61,10 @@ try {
     Write-Warning "Harmonogram niedostępny ($($_.Exception.Message)). Używam Autostartu."
     $powloka = New-Object -ComObject WScript.Shell
     $link = $powloka.CreateShortcut($skrot)
-    $link.TargetPath = 'powershell.exe'
-    $link.Arguments = $argumenty
+    $link.TargetPath = 'conhost.exe'
+    $link.Arguments = $argumentyConhost
     $link.WindowStyle = 7
     $link.Save()
-    Start-Process -FilePath 'powershell.exe' -ArgumentList $argumenty -WindowStyle Hidden
+    Start-Process -FilePath 'conhost.exe' -ArgumentList $argumentyConhost -WindowStyle Hidden
     Write-Output "Zainstalowano skrót w Autostarcie i uruchomiono odbiornik."
 }
