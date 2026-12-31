@@ -337,6 +337,54 @@
     font-size: 12px;
     color: var(--przyg);
   }
+  /* Dopracowanie: ta sama paleta i układ, spójna skala, głębia i kontrolki. */
+  :root { --linia: rgba(15,23,42,.08); --wypelnienie: rgba(118,128,145,.13); --szklo: rgba(255,255,255,.86);
+    --cien: 0 1px 2px rgba(15,23,42,.05), 0 8px 24px -12px rgba(15,23,42,.14); --guzik: #1f6feb; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) { :root { --linia: rgba(255,255,255,.08); --wypelnienie: rgba(148,163,190,.13);
+    --szklo: rgba(27,33,43,.82); --cien: inset 0 1px 0 rgba(255,255,255,.04), 0 10px 28px -14px rgba(0,0,0,.7); --guzik: #2f7ff0; } }
+  html, body { font-size: 16px; -webkit-font-smoothing: antialiased; }
+  .ik { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
+  h1, .naglowek h1 { font-size: 30px; font-weight: 700; letter-spacing: -.022em; line-height: 1.15; }
+  .naglowek { min-height: 44px; margin-bottom: 16px; }
+  .karta { background: var(--szklo); border: 1px solid var(--linia); border-radius: 20px; box-shadow: var(--cien); padding: 16px; margin-bottom: 12px; }
+  .przycisk, .przycisk-maly, .przycisk-ikona { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    border: 0; border-radius: 12px; background: var(--wypelnienie); color: var(--tekst); font-weight: 600; font-size: 15px; min-height: 44px; }
+  .przycisk { padding: 8px 16px; }
+  .przycisk-ikona { width: 44px; min-width: 44px; border-radius: 50%; color: var(--akcent); }
+  .przycisk.glowny { background: var(--guzik); color: #fff; }
+  .przycisk.ostroznie { color: var(--zle); background: var(--zle-tlo); }
+  :focus-visible { outline: 2px solid var(--akcent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  button, input, select, textarea { font-family: inherit; }
+  .przycisk.glowny:disabled, button.glowny:disabled { background: var(--wypelnienie); color: var(--przyg); }
+  button:active:not(:disabled), a:active { transform: scale(.98); opacity: .75; }
+  select { appearance: none; padding-right: 36px !important; background-image: linear-gradient(45deg, transparent 50%, var(--przyg) 50%), linear-gradient(135deg, var(--przyg) 50%, transparent 50%) !important;
+    background-position: calc(100% - 19px) 50%, calc(100% - 14px) 50% !important; background-size: 5px 5px !important; background-repeat: no-repeat !important; }
+  body { padding: 14px 16px 32px; }
+  .naglowek .przycisk { padding: 0 16px; }
+  #btn-podglad-wroc, #btn-edytor-wroc { background: none; color: var(--akcent); padding: 0 8px 0 0; font-weight: 500; font-size: 16px; }
+  .filtr-folder, .szukaj-wiersz { border: 0; border-radius: 12px; background: var(--wypelnienie); box-shadow: none; min-height: 44px; margin-bottom: 10px; }
+  .filtr-folder { padding: 0 12px; font-size: 15px; }
+  .filtr-folder option { background: var(--karta); color: var(--tekst); }
+  .szukaj-wiersz { padding: 0 6px 0 12px; gap: 8px; }
+  .szukaj-wiersz > .ik { width: 18px; height: 18px; color: var(--przyg); }
+  .szukaj-wiersz:focus-within { box-shadow: 0 0 0 2px var(--akcent); }
+  .szukaj-pole { min-width: 0; min-height: 44px; font-size: 16px; }
+  .szukaj-pole:focus-visible { outline: 0; }
+  .szukaj-pole::-webkit-search-cancel-button { display: none; }
+  .szukaj-wyczysc { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; }
+  .lista-notatek { gap: 0; margin-top: 4px; background: var(--szklo); border: 1px solid var(--linia); border-radius: 20px; box-shadow: var(--cien); overflow: hidden; }
+  .pozycja { background: none; border: 0; border-radius: 0; box-shadow: none; padding: 13px 16px; border-top: 1px solid var(--linia); position: relative; }
+  .pozycja:first-child { border-top: 0; }
+  .pozycja-tytul { font-size: 16px; }
+  .pozycja-podsciezka { font-size: 13px; }
+  .pozycja-meta { font-variant-numeric: tabular-nums; }
+  .pozycja-fragment { font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .baner { border-radius: 16px; border: 0 !important; }
+  .podglad-nazwa { font-size: 19px; letter-spacing: -.01em; }
+  .podglad-meta { font-size: 13px; padding-bottom: 12px; border-bottom: 1px solid var(--linia); margin-bottom: 14px; }
+  .podglad-tresc { font-size: 16px; line-height: 1.6; }
+  .pole-tekst, .edytor-tresc { border: 1px solid transparent; background: var(--wypelnienie); border-radius: 12px; font-size: 16px; }
 </style>
 </head>
 <body>
@@ -365,8 +413,8 @@
     <header class="naglowek">
       <h1>Notatki</h1>
       <div class="naglowek-akcje">
-        <button id="btn-nowa" class="przycisk glowny" type="button">+ Nowa</button>
-        <button id="btn-odswiez" class="przycisk-ikona" type="button" aria-label="Odśwież">↻</button>
+        <button id="btn-nowa" class="przycisk glowny" type="button"><svg class="ik" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Nowa</button>
+        <button id="btn-odswiez" class="przycisk-ikona" type="button" aria-label="Odśwież"><svg class="ik" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg></button>
       </div>
     </header>
 
@@ -375,8 +423,9 @@
     </select>
 
     <div class="szukaj-wiersz">
+      <svg class="ik" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/></svg>
       <input id="pole-szukaj" class="szukaj-pole" type="search" placeholder="Szukaj po nazwie i treści…" aria-label="Szukaj notatek">
-      <button id="btn-szukaj-wyczysc" class="szukaj-wyczysc" type="button" aria-label="Wyczyść wyszukiwanie" hidden>✕</button>
+      <button id="btn-szukaj-wyczysc" class="szukaj-wyczysc" type="button" aria-label="Wyczyść wyszukiwanie" hidden><svg class="ik" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
 
     <div id="lista-kontener" class="lista-notatek"></div>
@@ -384,7 +433,7 @@
 
   <section id="widok-podglad" hidden>
     <header class="naglowek">
-      <button id="btn-podglad-wroc" class="przycisk" type="button">← Lista</button>
+      <button id="btn-podglad-wroc" class="przycisk" type="button"><svg class="ik" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Lista</button>
       <button id="btn-edytuj" class="przycisk glowny" type="button">Edytuj</button>
     </header>
     <div class="karta">
@@ -396,7 +445,7 @@
 
   <section id="widok-edytor" hidden>
     <header class="naglowek">
-      <button id="btn-edytor-wroc" class="przycisk" type="button">← Wróć</button>
+      <button id="btn-edytor-wroc" class="przycisk" type="button"><svg class="ik" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Wróć</button>
       <button id="btn-zapisz" class="przycisk glowny" type="button">Zapisz</button>
     </header>
     <div class="karta">

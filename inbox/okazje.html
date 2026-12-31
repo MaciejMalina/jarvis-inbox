@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex">
 <title>Jarvis – Okazje</title>
 <style>
@@ -69,14 +70,69 @@
   .naglowek-karty { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
   .naglowek-karty h2 { margin: 0; }
   @media (max-width: 420px) { form { grid-template-columns: 1fr; } }
+  /* Dopracowanie: ta sama paleta i układ, spójna skala, głębia i kontrolki. */
+  :root { --linia: rgba(15,23,42,.08); --wypelnienie: rgba(118,128,145,.13); --szklo: rgba(255,255,255,.86);
+    --cien: 0 1px 2px rgba(15,23,42,.05), 0 8px 24px -12px rgba(15,23,42,.14); --guzik: #1f6feb; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) { :root { --linia: rgba(255,255,255,.08); --wypelnienie: rgba(148,163,190,.13);
+    --szklo: rgba(27,33,43,.82); --cien: inset 0 1px 0 rgba(255,255,255,.04), 0 10px 28px -14px rgba(0,0,0,.7); --guzik: #2f7ff0; } }
+  html, body { font-size: 16px; -webkit-font-smoothing: antialiased; }
+  .ik { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
+  h1, .naglowek h1 { font-size: 30px; font-weight: 700; letter-spacing: -.022em; line-height: 1.15; }
+  .naglowek { min-height: 44px; margin-bottom: 16px; }
+  .karta { background: var(--szklo); border: 1px solid var(--linia); border-radius: 20px; box-shadow: var(--cien); padding: 16px; margin-bottom: 12px; }
+  .przycisk, .przycisk-maly, .przycisk-ikona { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    border: 0; border-radius: 12px; background: var(--wypelnienie); color: var(--tekst); font-weight: 600; font-size: 15px; min-height: 44px; }
+  .przycisk { padding: 8px 16px; }
+  .przycisk-ikona { width: 44px; min-width: 44px; border-radius: 50%; color: var(--akcent); }
+  .przycisk.glowny { background: var(--guzik); color: #fff; }
+  .przycisk.ostroznie { color: var(--zle); background: var(--zle-tlo); }
+  :focus-visible { outline: 2px solid var(--akcent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  button, input, select, textarea { font-family: inherit; }
+  .przycisk.glowny:disabled, button.glowny:disabled { background: var(--wypelnienie); color: var(--przyg); }
+  button:active:not(:disabled), a:active { transform: scale(.98); opacity: .75; }
+  select { appearance: none; padding-right: 36px !important; background-image: linear-gradient(45deg, transparent 50%, var(--przyg) 50%), linear-gradient(135deg, var(--przyg) 50%, transparent 50%) !important;
+    background-position: calc(100% - 19px) 50%, calc(100% - 14px) 50% !important; background-size: 5px 5px !important; background-repeat: no-repeat !important; }
+  .kontener { padding: 14px 16px 32px; gap: 12px; }
+  .naglowek { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; margin: 0; padding: 0; }
+  a.wstecz { grid-column: 1 / -1; display: inline-flex; align-items: center; gap: 2px; justify-self: start; font-weight: 500; font-size: 16px; min-height: 36px; margin-left: -5px; }
+  .karta { margin: 0; }
+  .karta h2 { font-size: 18px; letter-spacing: -.01em; }
+  #tytul-formularz { margin-bottom: 14px; }
+  button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border: 0; border-radius: 12px; background: var(--wypelnienie); font-weight: 600; font-size: 15px; padding: 8px 16px; }
+  button.glowny { background: var(--guzik); }
+  button.ostroznie { color: var(--zle); background: var(--zle-tlo); }
+  #przycisk-odswiez { width: 44px; padding: 0; border-radius: 50%; color: var(--akcent); }
+  #przycisk-sprawdz { color: var(--akcent); min-height: 36px; font-size: 14px; border-radius: 18px; }
+  .baner { border: 0; border-radius: 16px; background: var(--wypelnienie); padding: 12px 14px; }
+  form { gap: 12px 10px; }
+  label { font-size: 13px; justify-content: flex-end; gap: 5px; min-width: 0; }
+  input, select { width: 100%; min-height: 44px; font-size: 16px; border: 1px solid transparent; border-radius: 12px; background: var(--wypelnienie); padding: 8px 12px; }
+  select option { background: var(--karta); }
+  .przyciski #przycisk-zapisz { flex: 1; }
+  ul { gap: 0; }
+  li.pozycja { border: 0; border-top: 1px solid var(--linia); border-radius: 0; padding: 14px 0; }
+  li.pozycja:first-child { border-top: 0; padding-top: 2px; }
+  li.pozycja:last-child { padding-bottom: 0; }
+  li.nowe-trafienie, li.nowe-trafienie:first-child { border-radius: 14px; padding: 12px; background: var(--wypelnienie); }
+  .tytul { font-size: 16px; line-height: 1.35; }
+  .opis { font-size: 14px; margin-top: 2px; }
+  .znacznik { border: 0; background: var(--guzik); color: #fff; border-radius: 6px; padding: 1px 7px; margin-left: 6px; font-weight: 600; }
+  .akcje { gap: 8px; margin-top: 10px; }
+  .akcje button { min-height: 36px; font-size: 14px; padding: 4px 14px; border-radius: 10px; }
+  a.link { display: inline-block; margin-top: 6px; font-size: 13px; text-decoration: none; word-break: break-all; line-height: 1.4; }
+  form, form .pelna { min-width: 0; }
+  @media (max-width: 420px) { form { grid-template-columns: 1fr 1fr; } form label:not(:nth-of-type(4)):not(:nth-of-type(5)) { grid-column: 1 / -1; } }
+  a.link { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #przycisk-odswiez { align-self: center; }
 </style>
 </head>
 <body>
 <div class="kontener">
   <header class="naglowek">
-    <a class="wstecz" href="/start">‹ Start</a>
+    <a class="wstecz" href="/start"><svg class="ik" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Start</a>
     <h1>Okazje</h1>
-    <button id="przycisk-odswiez" type="button">Odśwież</button>
+    <button id="przycisk-odswiez" type="button" aria-label="Odśwież"><svg class="ik" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg></button>
   </header>
 
   <div id="baner" class="baner ukryte" role="status"></div>

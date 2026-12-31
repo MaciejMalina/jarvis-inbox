@@ -356,6 +356,66 @@
     font-size: 14px;
     color: var(--przyg);
   }
+  /* Dopracowanie: ta sama paleta i układ, spójna skala, głębia i kontrolki. */
+  :root { --linia: rgba(15,23,42,.08); --wypelnienie: rgba(118,128,145,.13); --szklo: rgba(255,255,255,.86);
+    --cien: 0 1px 2px rgba(15,23,42,.05), 0 8px 24px -12px rgba(15,23,42,.14); --guzik: #1f6feb; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) { :root { --linia: rgba(255,255,255,.08); --wypelnienie: rgba(148,163,190,.13);
+    --szklo: rgba(27,33,43,.82); --cien: inset 0 1px 0 rgba(255,255,255,.04), 0 10px 28px -14px rgba(0,0,0,.7); --guzik: #2f7ff0; } }
+  html, body { font-size: 16px; -webkit-font-smoothing: antialiased; }
+  .ik { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
+  h1, .naglowek h1 { font-size: 30px; font-weight: 700; letter-spacing: -.022em; line-height: 1.15; }
+  .naglowek { min-height: 44px; margin-bottom: 16px; }
+  .karta { background: var(--szklo); border: 1px solid var(--linia); border-radius: 20px; box-shadow: var(--cien); padding: 16px; margin-bottom: 12px; }
+  .przycisk, .przycisk-maly, .przycisk-ikona { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    border: 0; border-radius: 12px; background: var(--wypelnienie); color: var(--tekst); font-weight: 600; font-size: 15px; min-height: 44px; }
+  .przycisk { padding: 8px 16px; }
+  .przycisk-ikona { width: 44px; min-width: 44px; border-radius: 50%; color: var(--akcent); }
+  .przycisk.glowny { background: var(--guzik); color: #fff; }
+  .przycisk.ostroznie { color: var(--zle); background: var(--zle-tlo); }
+  :focus-visible { outline: 2px solid var(--akcent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  button, input, select, textarea { font-family: inherit; }
+  .przycisk.glowny:disabled, button.glowny:disabled { background: var(--wypelnienie); color: var(--przyg); }
+  button:active:not(:disabled), a:active { transform: scale(.98); opacity: .75; }
+  select { appearance: none; padding-right: 36px !important; background-image: linear-gradient(45deg, transparent 50%, var(--przyg) 50%), linear-gradient(135deg, var(--przyg) 50%, transparent 50%) !important;
+    background-position: calc(100% - 19px) 50%, calc(100% - 14px) 50% !important; background-size: 5px 5px !important; background-repeat: no-repeat !important; }
+  body { padding: 14px 16px 32px; }
+  .czas { font-size: 14px; }
+  .karta-tytul { text-transform: none; letter-spacing: 0; font-size: 15px; font-weight: 600; margin-bottom: 12px; }
+  .licznik { background: var(--wypelnienie); font-size: 13px; padding: 1px 9px; font-variant-numeric: tabular-nums; }
+  nav.siatka-kafelkow { display: block; margin-bottom: 12px; }
+  .siatka-kafelkow { gap: 8px; }
+  .kafel { gap: 8px; min-height: 84px; border: 0; border-radius: 14px; background: var(--wypelnienie); }
+  .kafel-ikona { display: flex; color: var(--akcent); font-size: 22px; }
+  .kafel-nazwa { font-weight: 500; font-size: 13px; }
+  nav .kafel { flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 56px; padding: 0 16px; margin-bottom: 0;
+    background: var(--szklo); border: 1px solid var(--linia); border-radius: 18px; box-shadow: var(--cien); }
+  nav .kafel-nazwa { font-size: 16px; }
+  nav .kafel::after { content: ""; margin-left: auto; width: 8px; height: 8px; border: solid var(--przyg); border-width: 2px 2px 0 0; transform: rotate(45deg); opacity: .6; }
+  .wiersz-stan { gap: 12px; margin-bottom: 14px; }
+  .kropka { width: 10px; height: 10px; }
+  .kropka.ok { box-shadow: 0 0 0 4px var(--ok-tlo); }
+  .kropka.uwaga { box-shadow: 0 0 0 4px var(--uwaga-tlo); }
+  .kropka.zle { box-shadow: 0 0 0 4px var(--zle-tlo); }
+  .kropka { margin-left: 4px; }
+  .stan-glowny { font-size: 20px; letter-spacing: -.01em; }
+  .stan-szczegoly { font-size: 14px; }
+  .przycisk.ostroznie:disabled { background: var(--wypelnienie); }
+  .metryki { gap: 8px; }
+  .metryka { background: var(--wypelnienie); border-radius: 14px; padding: 12px 14px; }
+  .metryka-etykieta, .metryka-pod { font-size: 13px; }
+  .metryka-wartosc { font-size: 24px; letter-spacing: -.02em; }
+  .pogoda-ikona { display: flex; color: var(--akcent); }
+  .pogoda-ikona .ik { width: 44px; height: 44px; stroke-width: 1.5; }
+  .pogoda-temp { font-size: 34px; font-weight: 600; letter-spacing: -.02em; }
+  .pogoda-szczegoly { justify-content: space-between; border-top: 1px solid var(--linia); padding-top: 12px; margin-top: 12px; }
+  .lista li { min-height: 44px; border-color: var(--linia); padding: 9px 0; }
+  .lista li:last-child { padding-bottom: 0; min-height: 36px; }
+  .element-tytul { font-size: 15px; }
+  .etykieta { border-radius: 7px; font-weight: 500; }
+  .karta-tytul { color: var(--tekst); font-size: 17px; letter-spacing: -.01em; }
+  .karta > .wiersz-stan { align-items: flex-start; }
+  .karta > .wiersz-stan .kropka { margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -363,7 +423,7 @@
     <h1>Jarvis</h1>
     <div class="naglowek-prawa">
       <span id="czas-odswiezenia" class="czas">Ładowanie…</span>
-      <button id="przycisk-odswiez" class="przycisk-ikona" type="button" aria-label="Odśwież">↻</button>
+      <button id="przycisk-odswiez" class="przycisk-ikona" type="button" aria-label="Odśwież"><svg class="ik" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg></button>
     </div>
   </header>
 
@@ -371,7 +431,7 @@
 
   <nav class="siatka-kafelkow" aria-label="Narzędzia">
     <a class="kafel" href="/okazje">
-      <span class="kafel-ikona">🔎</span>
+      <span class="kafel-ikona"><svg class="ik" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/></svg></span>
       <span class="kafel-nazwa">Okazje</span>
     </a>
   </nav>
@@ -473,6 +533,19 @@
     const node = document.createElement(tag);
     if (klasa) node.className = klasa;
     if (tekst !== undefined && tekst !== null) node.textContent = String(tekst);
+    return node;
+  }
+
+  const IKONY = {"deszcz": "<path d=\"M7 15h10a4 4 0 0 0 .6-7.950A6 6 0 0 0 6 8.500 3.300 3.300 0 0 0 7 15zM8 18l-1 3M13 18l-1 3M18 18l-1 3\"/>", "ksiezyc": "<path d=\"M20 14.500A8 8 0 0 1 9.500 4 8 8 0 1 0 20 14.500z\"/>", "film": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"3\"/><path d=\"m10 9 5 3-5 3z\"/>", "snieg": "<path d=\"M7 15h10a4 4 0 0 0 .6-7.950A6 6 0 0 0 6 8.500 3.300 3.300 0 0 0 7 15zM8 19h.01M12 21h.01M16 19h.01\"/>", "link": "<path d=\"M10 14a4 4 0 0 0 6 .5l2.500-2.500a4 4 0 0 0-5.700-5.700L11.500 7.500M14 10a4 4 0 0 0-6-.5L5.500 12a4 4 0 0 0 5.700 5.700l1.3-1.2\"/>", "narzedzia": "<path d=\"M14 6a4 4 0 0 0 5 5l-9 9a2.800 2.800 0 0 1-4-4l9-9\"/>", "wykres": "<path d=\"M5 20V11M12 20V5M19 20v-6\"/>", "burza": "<path d=\"M7 15h10a4 4 0 0 0 .6-7.950A6 6 0 0 0 6 8.500 3.300 3.300 0 0 0 7 15zM13 14l-3 4h4l-3 4\"/>", "dok": "<path d=\"M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h7\"/>", "mgla": "<path d=\"M4 9h16M3 13h14M7 17h14\"/>", "chmura": "<path d=\"M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6 11.5 3.3 3.3 0 0 0 7 18z\"/>", "slonce-chmura": "<circle cx=\"8\" cy=\"8\" r=\"3\"/><path d=\"M8 2v1M2 8h1M3.800 3.800l.7.7M12.200 3.800l-.7.7M9 20h8a3.500 3.500 0 0 0 .4-6.980A5 5 0 0 0 8 14a3 3 0 0 0 1 6z\"/>", "dom": "<path d=\"M4 11 12 4l8 7M6 10v10h12V10\"/>", "slonce": "<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2\"/>"};
+  const EMOJI = {"☁️": "chmura", "🎬": "film", "📄": "dok", "🔗": "link", "🏠": "dom", "📊": "wykres", "🛠️": "narzedzia", "☀️": "slonce", "🌙": "ksiezyc", "🌤️": "slonce-chmura", "⛅": "slonce-chmura", "🌫️": "mgla", "🌦️": "deszcz", "🌧️": "deszcz", "🌨️": "snieg", "❄️": "snieg", "⛈️": "burza", "🌡️": "slonce"};
+  // Znane emoji zamieniamy na ikonę SVG; nieznane (własne z konfiguracji) zostają jak są.
+  function ikona(klasa, emoji) {
+    const node = utworz("span", klasa, emoji);
+    if (Object.prototype.hasOwnProperty.call(EMOJI, emoji)) {
+      var svg = new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg" class="ik" viewBox="0 0 24 24" aria-hidden="true">' + IKONY[EMOJI[emoji]] + "</svg>", "image/svg+xml");
+      node.textContent = "";
+      node.appendChild(document.importNode(svg.documentElement, true));
+    }
     return node;
   }
 
@@ -585,7 +658,7 @@
       a.className = "kafel";
       a.href = k.url;
       a.rel = "noopener noreferrer";
-      a.appendChild(utworz("span", "kafel-ikona", k.ikona || "🔗"));
+      a.appendChild(ikona("kafel-ikona", k.ikona || "🔗"));
       a.appendChild(utworz("span", "kafel-nazwa", k.nazwa));
       siatka.appendChild(a);
       dodane++;
@@ -659,11 +732,11 @@
 
     const w = zrodlo.data;
     const info = WMO[w.code] || ["🌡️", ""];
-    const ikona = w.code === 0 && w.is_day === 0 ? "🌙" : info[0];
+    const znak = w.code === 0 && w.is_day === 0 ? "🌙" : info[0];
     const opis = info[1];
 
     const glowna = utworz("div", "pogoda-glowna");
-    glowna.appendChild(utworz("span", "pogoda-ikona", ikona));
+    glowna.appendChild(ikona("pogoda-ikona", znak));
     const prawa = document.createElement("div");
     prawa.appendChild(utworz("div", "pogoda-temp", stopnie(w.temp)));
     const pod = [];

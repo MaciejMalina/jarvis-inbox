@@ -316,6 +316,52 @@
     min-height: 40px;
     padding: 0 15px;
   }
+  /* Dopracowanie: ta sama paleta i układ, spójna skala, głębia i kontrolki. */
+  :root { --linia: rgba(15,23,42,.08); --wypelnienie: rgba(118,128,145,.13); --szklo: rgba(255,255,255,.86);
+    --cien: 0 1px 2px rgba(15,23,42,.05), 0 8px 24px -12px rgba(15,23,42,.14); --guzik: #1f6feb; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) { :root { --linia: rgba(255,255,255,.08); --wypelnienie: rgba(148,163,190,.13);
+    --szklo: rgba(27,33,43,.82); --cien: inset 0 1px 0 rgba(255,255,255,.04), 0 10px 28px -14px rgba(0,0,0,.7); --guzik: #2f7ff0; } }
+  html, body { font-size: 16px; -webkit-font-smoothing: antialiased; }
+  .ik { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
+  h1, .naglowek h1 { font-size: 30px; font-weight: 700; letter-spacing: -.022em; line-height: 1.15; }
+  .naglowek { min-height: 44px; margin-bottom: 16px; }
+  .karta { background: var(--szklo); border: 1px solid var(--linia); border-radius: 20px; box-shadow: var(--cien); padding: 16px; margin-bottom: 12px; }
+  .przycisk, .przycisk-maly, .przycisk-ikona { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    border: 0; border-radius: 12px; background: var(--wypelnienie); color: var(--tekst); font-weight: 600; font-size: 15px; min-height: 44px; }
+  .przycisk { padding: 8px 16px; }
+  .przycisk-ikona { width: 44px; min-width: 44px; border-radius: 50%; color: var(--akcent); }
+  .przycisk.glowny { background: var(--guzik); color: #fff; }
+  .przycisk.ostroznie { color: var(--zle); background: var(--zle-tlo); }
+  :focus-visible { outline: 2px solid var(--akcent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  button, input, select, textarea { font-family: inherit; }
+  .przycisk.glowny:disabled, button.glowny:disabled { background: var(--wypelnienie); color: var(--przyg); }
+  button:active:not(:disabled), a:active { transform: scale(.98); opacity: .75; }
+  select { appearance: none; padding-right: 36px !important; background-image: linear-gradient(45deg, transparent 50%, var(--przyg) 50%), linear-gradient(135deg, var(--przyg) 50%, transparent 50%) !important;
+    background-position: calc(100% - 19px) 50%, calc(100% - 14px) 50% !important; background-size: 5px 5px !important; background-repeat: no-repeat !important; }
+  .uklad { padding: 14px 16px 12px; }
+  .przycisk-maly { min-height: 36px; padding: 0 14px; color: var(--akcent); border-radius: 18px; font-size: 14px; }
+  .przelacznik { background: var(--wypelnienie); border: 0; box-shadow: none; padding: 3px; gap: 0; border-radius: 12px; }
+  .tryb-btn { min-height: 38px; color: var(--tekst); font-weight: 500; border-radius: 9px; }
+  .tryb-btn.aktywny { background: #fff; color: #161b22; font-weight: 600; box-shadow: 0 1px 4px rgba(0,0,0,.18); }
+  @media (prefers-color-scheme: dark) { .tryb-btn.aktywny { background: #3a4352; color: #fff; } }
+  .rozmowa { gap: 12px; padding: 8px 0 14px; }
+  .pusto { margin: auto; max-width: 30ch; font-size: 15px; line-height: 1.55; }
+  .pusto::before { content: ""; display: block; width: 44px; height: 44px; margin: 0 auto 14px; background: var(--akcent); opacity: .8;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round'%3E%3Cpath d='M21 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.6A8 8 0 1 1 21 11.5z'/%3E%3C/svg%3E") center/contain no-repeat; }
+  .wiadomosc { border-radius: 20px; padding: 11px 15px; line-height: 1.5; flex: 0 0 auto; }
+  .wiadomosc.user { background: var(--guzik); border-bottom-right-radius: 6px; }
+  .wiadomosc.assistant { background: var(--szklo); border-color: var(--linia); border-bottom-left-radius: 6px; box-shadow: var(--cien); }
+  .wiadomosc-meta, .zrodla-naglowek { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 500; }
+  .zrodla { border-color: var(--linia); white-space: normal; }
+  .zrodlo-link, .zrodlo-tekst { font-size: 14px; padding: 3px 0; }
+  .zapisz-notatke { color: var(--akcent); min-height: 36px; font-size: 14px; }
+  .baner-blad { border: 0; border-radius: 16px; padding: 12px 14px; }
+  .formularz { background: var(--szklo); border-color: var(--linia); border-radius: 26px; padding: 5px 5px 5px 14px; box-shadow: var(--cien); }
+  .formularz:focus-within { border-color: var(--akcent); }
+  .pole { font-size: 16px; min-height: 40px; padding: 9px 0; }
+  .pole:focus-visible { outline: 0; }
+  .przycisk-wyslij { width: 40px; min-width: 40px; min-height: 40px; padding: 0; border-radius: 50%; }
 </style>
 </head>
 <body>
@@ -344,7 +390,7 @@
 
     <form id="form-pytanie" class="formularz" autocomplete="off">
       <textarea id="pole-pytanie" class="pole" rows="1" placeholder="Zadaj pytanie…" aria-label="Pytanie"></textarea>
-      <button id="btn-wyslij" class="przycisk glowny przycisk-wyslij" type="submit">Wyślij</button>
+      <button id="btn-wyslij" class="przycisk glowny przycisk-wyslij" type="submit" aria-label="Wyślij"><svg class="ik" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
     </form>
   </div>
 
