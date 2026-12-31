@@ -465,6 +465,18 @@ class TestEkranySerwer(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("http://", html)
                 self.assertNotIn("https://", html)
 
+    async def test_zapytaj_html_zawiera_historie_rozmow(self) -> None:
+        assert self.client is not None
+        async with self.client.get("/zapytaj", headers=self._auth()) as resp:
+            self.assertEqual(resp.status, 200)
+            html = await resp.text()
+        self.assertIn("btn-historia", html)
+        self.assertIn("btn-nowa", html)
+        self.assertNotIn("btn-wyczysc", html)
+        self.assertIn("jarvis_zapytaj_rozmowy_v1", html)
+        self.assertIn("jarvis_zapytaj_historia_v1", html)
+        self.assertIn("Nie ma jeszcze zapisanych rozmów.", html)
+
     # ── Zapytaj ─────────────────────────────────────────────────────────────
 
     async def test_zapytaj_z_notatek_filtruje_linki_i_sprawdza_limit(self) -> None:

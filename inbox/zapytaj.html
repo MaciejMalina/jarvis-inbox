@@ -362,16 +362,29 @@
   .pole { font-size: 16px; min-height: 40px; padding: 9px 0; }
   .pole:focus-visible { outline: 0; }
   .przycisk-wyslij { width: 40px; min-width: 40px; min-height: 40px; padding: 0; border-radius: 50%; }
+  .naglowek-akcje { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+  .przelacznik[hidden], .formularz[hidden] { display: none; }
+  .historia-lista { display: flex; flex-direction: column; gap: 10px; }
+  .historia-pozycja { display: flex; align-items: center; gap: 8px; background: var(--szklo); border: 1px solid var(--linia); border-radius: 20px; box-shadow: var(--cien); padding: 6px 8px 6px 14px; }
+  .historia-pozycja.aktywna { border-color: var(--akcent); }
+  .historia-otworz { appearance: none; flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 6px 4px; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+  .historia-tytul { display: block; width: 100%; font-size: 15px; font-weight: 600; color: var(--tekst); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .historia-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; color: var(--przyg); }
+  .historia-znacznik { background: var(--akcent-tlo); color: var(--akcent); border-radius: 999px; padding: 1px 8px; font-size: 12px; font-weight: 600; }
+  .historia-usun { appearance: none; flex: 0 0 auto; min-height: 44px; min-width: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--zle-tlo); color: var(--zle); font-size: 13px; font-weight: 600; cursor: pointer; }
 </style>
 </head>
 <body>
   <div class="uklad">
     <header class="naglowek">
       <h1>Zapytaj</h1>
-      <button id="btn-wyczysc" class="przycisk-maly" type="button">Wyczyść</button>
+      <div class="naglowek-akcje">
+        <button id="btn-historia" class="przycisk-maly" type="button" aria-expanded="false">Historia</button>
+        <button id="btn-nowa" class="przycisk-maly" type="button">Nowa</button>
+      </div>
     </header>
 
-    <div class="przelacznik" role="tablist" aria-label="Tryb odpowiedzi">
+    <div id="przelacznik-trybu" class="przelacznik" role="tablist" aria-label="Tryb odpowiedzi">
       <button id="tryb-notatki" class="tryb-btn aktywny" type="button" role="tab" aria-selected="true">Z notatek</button>
       <button id="tryb-ogolne" class="tryb-btn" type="button" role="tab" aria-selected="false">Ogólne</button>
       <button id="tryb-internet" class="tryb-btn" type="button" role="tab" aria-selected="false">Internet</button>
@@ -397,18 +410,23 @@
 <script>
 "use strict";
 (function () {
-  const KLUCZ_HISTORIA = "jarvis_zapytaj_historia_v1";
+  const KLUCZ_STARA_HISTORIA = "jarvis_zapytaj_historia_v1";
+  const KLUCZ_ROZMOWY = "jarvis_zapytaj_rozmowy_v1";
   const KLUCZ_TRYB = "jarvis_zapytaj_tryb_v1";
   const KLUCZ_OCZEKUJACE = "jarvis_zapytaj_oczekujace_v1";
   const KLUCZ_SZKIC = "jarvis_zapytaj_szkic_v1";
   const MAX_ZAPISANYCH = 60;
+  const MAX_ROZMOW = 30;
   const WAZNOSC_OCZEKUJACEGO_MS = 30 * 60 * 1000;
 
   const el = (id) => document.getElementById(id);
   const rozmowaEl = el("rozmowa");
+  const przelacznikEl = el("przelacznik-trybu");
+  const formEl = el("form-pytanie");
   const poleEl = el("pole-pytanie");
   const btnWyslij = el("btn-wyslij");
-  const btnWyczysc = el("btn-wyczysc");
+  const btnHistoria = el("btn-historia");
+  const btnNowa = el("btn-nowa");
   const btnNotatki = el("tryb-notatki");
   const btnOgolne = el("tryb-ogolne");
   const btnInternet = el("tryb-internet");
@@ -437,7 +455,10 @@
   } : localStorage;
 
   let tryb = "notatki";
+  let rozmowy = [];
+  let aktywnaId = null;
   let historia = [];
+  let widokHistorii = false;
   let wTrakcie = false;
   let budzenieWTrakcie = false;
   let startCzas = 0;
@@ -462,22 +483,113 @@
     }
   }
 
+  function nowyIdRozmowy() {
+    return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+  }
+
+  function oczyscWpisy(lista) {
+    if (!Array.isArray(lista)) return [];
+    return lista
+      .filter((w) => w && (w.rola === "user" || w.rola === "assistant") && typeof w.tresc === "string")
+      .slice(-MAX_ZAPISANYCH);
+  }
+
+  function znajdzRozmowe(id) {
+    if (!id) return null;
+    return rozmowy.find((r) => r.id === id) || null;
+  }
+
+  function uporzadkujRozmowy() {
+    rozmowy.sort((a, b) => (b.zmieniona || 0) - (a.zmieniona || 0));
+    if (rozmowy.length > MAX_ROZMOW) {
+      rozmowy = rozmowy.slice(0, MAX_ROZMOW);
+    }
+    const akt = znajdzRozmowe(aktywnaId);
+    if (akt) {
+      historia = akt.wpisy;
+    } else {
+      aktywnaId = null;
+      historia = [];
+    }
+  }
+
+  function tytulRozmowy(rozmowa) {
+    const pierwsze = rozmowa.wpisy.find((w) => w.rola === "user" && w.tresc.trim());
+    if (pierwsze) return pierwsze.tresc.trim().replace(/\s+/g, " ");
+    const pierwszyWpis = rozmowa.wpisy.find((w) => w.tresc.trim());
+    return pierwszyWpis ? pierwszyWpis.tresc.trim().replace(/\s+/g, " ") : "Rozmowa";
+  }
+
+  function formatujDate(ms) {
+    const d = new Date(typeof ms === "number" && isFinite(ms) && ms > 0 ? ms : Date.now());
+    try {
+      return d.toLocaleString("pl-PL", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+    } catch (_) {
+      return d.toLocaleString("pl-PL");
+    }
+  }
+
   function wczytajStan() {
     try {
       const zapisanyTryb = magazyn.getItem(KLUCZ_TRYB);
       if (Object.prototype.hasOwnProperty.call(TRYBY, zapisanyTryb || "")) {
         tryb = zapisanyTryb;
       }
-      const surowa = magazyn.getItem(KLUCZ_HISTORIA);
-      if (surowa) {
-        const parsowana = JSON.parse(surowa);
-        if (Array.isArray(parsowana)) {
-          historia = parsowana
-            .filter((w) => w && (w.rola === "user" || w.rola === "assistant") && typeof w.tresc === "string")
-            .slice(-MAX_ZAPISANYCH);
+    } catch (_) {
+      // Pomijamy błąd odczytu trybu.
+    }
+
+    rozmowy = [];
+    aktywnaId = null;
+    historia = [];
+
+    try {
+      const suroweRozmowy = magazyn.getItem(KLUCZ_ROZMOWY);
+      if (suroweRozmowy) {
+        const parsowana = JSON.parse(suroweRozmowy);
+        if (parsowana && typeof parsowana === "object" && Array.isArray(parsowana.rozmowy)) {
+          const widziane = new Set();
+          for (const r of parsowana.rozmowy) {
+            if (!r || typeof r !== "object" || typeof r.id !== "string" || !r.id || widziane.has(r.id)) {
+              continue;
+            }
+            const wpisy = oczyscWpisy(r.wpisy);
+            if (wpisy.length === 0) continue;
+            widziane.add(r.id);
+            rozmowy.push({
+              id: r.id,
+              zmieniona: typeof r.zmieniona === "number" && isFinite(r.zmieniona) ? r.zmieniona : 0,
+              wpisy: wpisy
+            });
+          }
+          aktywnaId = typeof parsowana.aktywna === "string" ? parsowana.aktywna : null;
+          uporzadkujRozmowy();
+        }
+        return;
+      }
+
+      const stara = magazyn.getItem(KLUCZ_STARA_HISTORIA);
+      if (stara) {
+        const parsowanaStara = JSON.parse(stara);
+        const wpisy = oczyscWpisy(parsowanaStara);
+        if (wpisy.length > 0) {
+          const id = nowyIdRozmowy();
+          rozmowy = [{ id: id, zmieniona: Date.now(), wpisy: wpisy }];
+          aktywnaId = id;
+          historia = rozmowy[0].wpisy;
+          zapiszStan();
+          magazyn.removeItem(KLUCZ_STARA_HISTORIA);
         }
       }
     } catch (_) {
+      rozmowy = [];
+      aktywnaId = null;
       historia = [];
     }
   }
@@ -485,7 +597,15 @@
   function zapiszStan() {
     try {
       magazyn.setItem(KLUCZ_TRYB, tryb);
-      magazyn.setItem(KLUCZ_HISTORIA, JSON.stringify(historia.slice(-MAX_ZAPISANYCH)));
+      const dane = {
+        aktywna: aktywnaId,
+        rozmowy: rozmowy.slice(0, MAX_ROZMOW).map((r) => ({
+          id: r.id,
+          zmieniona: r.zmieniona,
+          wpisy: r.wpisy.slice(-MAX_ZAPISANYCH)
+        }))
+      };
+      magazyn.setItem(KLUCZ_ROZMOWY, JSON.stringify(dane));
     } catch (_) {
       // Brak dostępu lub przepełniony localStorage — pomijamy cicho.
     }
@@ -521,6 +641,17 @@
   function wznowOczekujace() {
     const d = czytajOczekujace();
     if (d && !wTrakcie) {
+      widokHistorii = false;
+      if (d.rozmowaId) {
+        const docelowa = znajdzRozmowe(d.rozmowaId);
+        if (docelowa) {
+          aktywnaId = docelowa.id;
+          historia = docelowa.wpisy;
+        } else {
+          aktywnaId = null;
+          historia = [];
+        }
+      }
       ustawTryb(d.tryb);
       wyslijPytanie(d.pytanie, d.tryb, d);
     }
@@ -535,14 +666,19 @@
     }
     poleEl.placeholder = TRYBY[tryb].pole;
     zapiszStan();
-    if (historia.length === 0 && !wTrakcie) {
+    if (historia.length === 0 && !wTrakcie && !widokHistorii) {
       renderujRozmowe();
     }
   }
 
   function zaktualizujKontrolki() {
     btnWyslij.disabled = wTrakcie;
-    btnWyczysc.disabled = wTrakcie || historia.length === 0;
+    btnNowa.disabled = wTrakcie || historia.length === 0;
+    btnHistoria.disabled = wTrakcie;
+    btnHistoria.textContent = widokHistorii ? "Wróć" : "Historia";
+    btnHistoria.setAttribute("aria-expanded", widokHistorii ? "true" : "false");
+    przelacznikEl.hidden = widokHistorii;
+    formEl.hidden = widokHistorii;
     btnNotatki.disabled = wTrakcie;
     btnOgolne.disabled = wTrakcie;
     btnInternet.disabled = wTrakcie;
@@ -667,6 +803,89 @@
     zaktualizujKontrolki();
   }
 
+  function renderujHistorie() {
+    rozmowaEl.replaceChildren();
+    if (rozmowy.length === 0) {
+      rozmowaEl.appendChild(utworz("div", "pusto", "Nie ma jeszcze zapisanych rozmów."));
+      zaktualizujKontrolki();
+      return;
+    }
+
+    const lista = utworz("div", "historia-lista");
+    for (const r of rozmowy) {
+      const czyAktywna = r.id === aktywnaId;
+      const tytul = tytulRozmowy(r);
+      const wiersz = utworz("div", "historia-pozycja" + (czyAktywna ? " aktywna" : ""));
+
+      const otworzBtn = utworz("button", "historia-otworz");
+      otworzBtn.type = "button";
+      otworzBtn.appendChild(utworz("span", "historia-tytul", tytul));
+
+      const meta = utworz("span", "historia-meta");
+      meta.appendChild(utworz("span", "historia-data", formatujDate(r.zmieniona)));
+      if (czyAktywna) {
+        meta.appendChild(utworz("span", "historia-znacznik", "Bieżąca"));
+      }
+      otworzBtn.appendChild(meta);
+      otworzBtn.addEventListener("click", function () {
+        otworzRozmowe(r.id);
+      });
+
+      const usunBtn = utworz("button", "historia-usun", "Usuń");
+      usunBtn.type = "button";
+      usunBtn.setAttribute("aria-label", "Usuń rozmowę: " + tytul);
+      usunBtn.addEventListener("click", function () {
+        usunRozmowe(r.id);
+      });
+
+      wiersz.appendChild(otworzBtn);
+      wiersz.appendChild(usunBtn);
+      lista.appendChild(wiersz);
+    }
+
+    rozmowaEl.appendChild(lista);
+    rozmowaEl.scrollTop = 0;
+    zaktualizujKontrolki();
+  }
+
+  function otworzRozmowe(id) {
+    if (wTrakcie) return;
+    const docelowa = znajdzRozmowe(id);
+    if (!docelowa) return;
+    aktywnaId = docelowa.id;
+    historia = docelowa.wpisy;
+    widokHistorii = false;
+    ukryjBlad();
+    zapiszStan();
+    renderujRozmowe();
+  }
+
+  function usunRozmowe(id) {
+    if (wTrakcie) return;
+    if (!window.confirm("Usunąć tę rozmowę z historii?")) return;
+    rozmowy = rozmowy.filter((r) => r.id !== id);
+    if (aktywnaId === id) {
+      aktywnaId = null;
+      historia = [];
+    }
+    zapiszStan();
+    if (widokHistorii) {
+      renderujHistorie();
+    } else {
+      renderujRozmowe();
+    }
+  }
+
+  function nowaRozmowa() {
+    if (wTrakcie || historia.length === 0) return;
+    aktywnaId = null;
+    historia = [];
+    widokHistorii = false;
+    ukryjBlad();
+    zapiszStan();
+    renderujRozmowe();
+  }
+
   function dopasujWysokoscPola() {
     poleEl.style.height = "auto";
     poleEl.style.height = Math.min(poleEl.scrollHeight, 132) + "px";
@@ -691,13 +910,18 @@
     }
 
     wTrakcie = true;
+    widokHistorii = false;
     oczekujacePytanie = pytanie;
-    const zadanie = wznawiane || {
-      id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10),
-      pytanie: pytanie,
-      tryb: uzytyTryb,
-      od: Date.now()
-    };
+    const docelowaRozmowaId = (wznawiane && wznawiane.rozmowaId) || aktywnaId || nowyIdRozmowy();
+    const zadanie = wznawiane
+      ? Object.assign({}, wznawiane, { rozmowaId: docelowaRozmowaId })
+      : {
+          id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10),
+          pytanie: pytanie,
+          tryb: uzytyTryb,
+          od: Date.now(),
+          rozmowaId: docelowaRozmowaId
+        };
     pamietaj(KLUCZ_OCZEKUJACE, JSON.stringify(zadanie));
     pamietaj(KLUCZ_SZKIC, "");
     poleEl.value = "";
@@ -750,15 +974,27 @@
         return;
       }
 
-      historia.push({ rola: "user", tresc: pytanie, tryb: uzytyTryb });
-      historia.push({
+      let docelowa = znajdzRozmowe(zadanie.rozmowaId);
+      if (!docelowa) {
+        docelowa = {
+          id: zadanie.rozmowaId || nowyIdRozmowy(),
+          zmieniona: Date.now(),
+          wpisy: []
+        };
+        rozmowy.unshift(docelowa);
+      }
+      docelowa.wpisy.push({ rola: "user", tresc: pytanie, tryb: uzytyTryb });
+      docelowa.wpisy.push({
         rola: "assistant",
         tresc: String(body.odpowiedz || ""),
         tryb: uzytyTryb,
         zrodla: Array.isArray(body.zrodla) ? body.zrodla : []
       });
+      docelowa.wpisy = docelowa.wpisy.slice(-MAX_ZAPISANYCH);
+      docelowa.zmieniona = Date.now();
+      aktywnaId = docelowa.id;
+      uporzadkujRozmowy();
       pamietaj(KLUCZ_SZKIC, "");
-      historia = historia.slice(-MAX_ZAPISANYCH);
       zapiszStan();
       poleEl.value = "";
       dopasujWysokoscPola();
@@ -842,14 +1078,18 @@
     ustawTryb("internet");
   });
 
-  btnWyczysc.addEventListener("click", function () {
-    if (wTrakcie || historia.length === 0) return;
-    if (!window.confirm("Wyczyścić historię rozmowy?")) return;
-    historia = [];
-    ukryjBlad();
-    zapiszStan();
-    renderujRozmowe();
+  btnHistoria.addEventListener("click", function () {
+    if (wTrakcie) return;
+    widokHistorii = !widokHistorii;
+    if (widokHistorii) {
+      ukryjBlad();
+      renderujHistorie();
+    } else {
+      renderujRozmowe();
+    }
   });
+
+  btnNowa.addEventListener("click", nowaRozmowa);
 
   btnObudz.addEventListener("click", obudzSerwer);
   btnPonow.addEventListener("click", function () {
